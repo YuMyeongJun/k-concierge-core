@@ -34,13 +34,13 @@ export const AGENT_SETUP_KO: Record<AgentCode, { app: string; where: string; too
   },
   DOTS: {
     app: "Claude 등 지침을 넣을 수 있는 AI 채팅 앱",
-    where: "맞춤형 GPT(또는 프로젝트)를 만들고 '지침(Instructions)'에 붙여넣습니다. 고객 한 명당 대화 하나를 유지하면 체류 기간 추적이 이어집니다.",
+    where: "프로젝트를 만들고 '지침(Instructions)'에 붙여넣습니다. 고객 한 명당 대화 하나를 유지하면 체류 기간 추적이 이어집니다.",
     tools: "앱에 예약 작업 기능이 있으면 켜 두어 nextCheckAt 시각에 다시 확인하도록 맡길 수 있습니다.",
   },
   GROK: {
     app: "Claude 등 웹 검색이 되는 AI 채팅 앱",
     where: "설정의 '맞춤 지침(Custom instructions)'에 붙여넣거나, 티켓의 '지침 포함 복사'로 새 대화의 첫 메시지로 보냅니다.",
-    tools: "웹 검색(DeepSearch)을 켜고 실행하세요. 고객 이름과 연락처는 전달되지 않습니다.",
+    tools: "웹 검색을 켜고 실행하세요. 고객 이름과 연락처는 전달되지 않습니다.",
   },
 };
 

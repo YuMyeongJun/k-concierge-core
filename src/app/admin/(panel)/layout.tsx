@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppFrame } from "@/components/app/AppFrame";
+import { KoreanUi } from "@/components/app/KoreanUi";
 import { Button, TopNavItem } from "@/components/ui";
 import { signOut } from "../actions";
 
@@ -26,7 +27,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         </form>
       }
     >
-      {children}
+      <KoreanUi>{children}</KoreanUi>
     </AppFrame>
   );
 }

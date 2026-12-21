@@ -137,7 +137,7 @@ async function Board({ searchParams }: Pick<PageProps<"/admin">, "searchParams">
         <Heading level={2}>{asList ? "전체 요청" : "파이프라인"}</Heading>
         {requests.length === 0 ? (
           <Card>
-            <EmptyState title="아직 요청이 없습니다" description="요청 앱, DM 웹훅, 또는 npm run db:seed 로 들어옵니다." />
+            <EmptyState title="아직 요청이 없습니다" description="고객이 요청 화면에서 접수하면 여기에 나타납니다." />
           </Card>
         ) : asList ? (
           <Table hasHover density="compact">

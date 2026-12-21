@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CopyButton } from "@/components/admin/CopyButton";
-import { Card, CodeBlock, Collapsible, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Text, VStack } from "@/components/ui";
+import { Banner, Card, CodeBlock, Collapsible, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Text, VStack } from "@/components/ui";
 import { AGENT_SETUP_KO, agentSetupPrompt } from "@/lib/agent-kit";
 import { requireAdmin } from "@/lib/auth";
 import { AGENTS, AGENT_META } from "@/lib/domain";
+import { automationEnabled } from "@/lib/env";
 
 export const metadata: Metadata = { title: "에이전트 설정" };
 
@@ -29,6 +30,14 @@ async function Agents() {
           오토파일럿(Claude API)을 켜면 이 설정은 필요 없습니다. AI 앱에 복사·붙여넣기로 운영할 때만 한 번 해 둡니다. 전화와 예약은 운영자가 직접 하므로 앱이 필요 없습니다. 각 앱에 아래 시스템 프롬프트를 붙여넣어 두면, 이후에는 요청 상세 화면의 티켓별 프롬프트만 복사해 보내면 됩니다.
           복사되는 내용에는 답변 형식(JSON 스키마)이 함께 들어 있습니다.
         </Text>
+        {automationEnabled() && (
+          <Banner
+            status="success"
+            title="오토파일럿이 켜져 있습니다. 이 화면에서 할 일은 없습니다."
+            description="리서치, 견적, 플랜, 검수, 리마인더 일정은 요청이 들어오면 자동으로 처리됩니다. 아래 내용은 오토파일럿을 끄고 수동으로 운영할 때만 씁니다."
+            collapsible={false}
+          />
+        )}
       </VStack>
 
       {AGENTS.map((agent, index) => {

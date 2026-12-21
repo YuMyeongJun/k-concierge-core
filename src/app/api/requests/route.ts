@@ -50,6 +50,13 @@ export async function POST(request: Request) {
         { pilot: "scope" },
       );
     }
+    const need = korean
+      ? { serviceDate: "날짜를 골라 주세요.", serviceTime: "시간을 골라 주세요.", partySize: "인원을 알려 주세요." }
+      : { serviceDate: "Choose the day.", serviceTime: "Choose the time.", partySize: "Tell us how many people." };
+    const missing = Object.fromEntries(
+      (["serviceDate", "serviceTime", "partySize"] as const).filter((key) => parsed.data[key] == null || parsed.data[key] === "").map((key) => [key, need[key]]),
+    );
+    if (Object.keys(missing).length > 0) return errorJson(422, "Please check the highlighted fields", { fieldErrors: missing });
     const kstMidnight = new Date(Math.floor((Date.now() + 9 * 3_600_000) / 86_400_000) * 86_400_000 - 9 * 3_600_000);
     if ((await db.request.count({ where: { createdAt: { gte: kstMidnight }, source: "WEB" } })) >= pilotDailyLimit()) {
       return errorJson(429, korean ? "오늘 받을 수 있는 요청이 모두 찼습니다. 내일 다시 요청해 주세요." : "We have taken all the requests we can today. Please come back tomorrow.", { pilot: "full" });

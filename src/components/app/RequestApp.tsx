@@ -20,7 +20,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TimeInput } from "@astryxdesign/core/TimeInput";
 import { ArrowLeft, ArrowRight, CircleCheck } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { KoreanUi } from "./KoreanUi";
 import {
   AGENT_META,
   CATEGORIES,
@@ -98,16 +99,73 @@ type Done = { code: string; trackingPath: string };
  * same classifier, planner and price list as the server, so what the customer
  * sees before sending is what the desk creates.
  */
-export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy; initialPlan: Plan }) {
+/** Fee lines come from the server in English; the Korean form shows them in Korean. */
+const KO_FEE_LABEL: Record<string, string> = {
+  ...Object.fromEntries(Object.values(CATEGORY_LABEL).map((label) => [label.en, label.ko])),
+  "Same-day priority handling": "당일 우선 처리",
+};
+
+const PILOT_REQUIRED = {
+  en: { serviceDate: "Choose the day.", serviceTime: "Choose the time.", partySize: "Tell us how many people." },
+  ko: { serviceDate: "날짜를 골라 주세요.", serviceTime: "시간을 골라 주세요.", partySize: "인원을 알려 주세요." },
+};
+
+const PILOT_NOTE = {
+  en: "Free pilot: this fee is waived for now. We take restaurant requests only, and you pay the venue directly.",
+  ko: "시범 운영 중이라 이 수수료는 받지 않습니다. 식당 요청만 받으며, 식당 비용은 현장에서 직접 내시면 됩니다.",
+};
+
+type Props = { locale: Locale; t: Copy; initialPlan: Plan; pilot?: boolean };
+
+export function RequestApp(props: Props) {
+  return props.locale === "ko" ? (
+    <KoreanUi>
+      <RequestForm {...props} />
+    </KoreanUi>
+  ) : (
+    <RequestForm {...props} />
+  );
+}
+
+/** What the customer has typed survives a switch between the English and Korean pages, in this tab only. */
+const DRAFT_KEY = "kc-request-draft";
+
+function RequestForm({ locale, t, initialPlan, pilot = false }: Props) {
   const s = STEP_COPY[locale];
   const [form, setForm] = useState<FormState>({
-    message: "", language: "en", category: "", serviceDate: "", serviceTime: "", partySize: "", budgetAmount: "",
-    budgetCurrency: "USD", location: "", plan: initialPlan, customerName: "", contactChannel: "WHATSAPP", contactHandle: "", privacyConsent: false, website: "",
+    message: "", language: locale === "ko" ? "ko" : "en", category: "", serviceDate: "", serviceTime: "", partySize: "", budgetAmount: "",
+    budgetCurrency: locale === "ko" ? "KRW" : "USD", location: "", plan: initialPlan, customerName: "", contactChannel: "WHATSAPP", contactHandle: "", privacyConsent: false, website: "",
   });
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? "null") as { form?: Partial<FormState>; step?: number } | null;
+      if (saved?.form) {
+        /* eslint-disable react-hooks/set-state-in-effect -- restoring a draft from the browser can only happen after mount */
+        setForm((current) => ({ ...current, ...saved.form, privacyConsent: false, website: "" }));
+        if (typeof saved.step === "number" && saved.step >= 0 && saved.step <= 2) setStep(saved.step);
+      }
+    } catch {
+      // A broken draft is ignored.
+    }
+    setRestored(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      if (done) window.sessionStorage.removeItem(DRAFT_KEY);
+      else window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ form, step }));
+    } catch {
+      // Private browsing without storage: the form still works, it just does not survive the switch.
+    }
+  }, [form, step, done, restored]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -153,8 +211,16 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
   /** Validates the whole form and returns the errors that belong to steps up to `through`. */
   function check(through: number): Record<string, string> {
     const parsed = webRequestSchema.safeParse(form);
-    if (parsed.success) return {};
-    const all = localize(fieldErrors(parsed.error));
+    // Pilot: a restaurant cannot be booked without a day, a time and a head count, so ask up front.
+    const missing: Record<string, string> = {};
+    if (pilot) {
+      const need = locale === "ko" ? PILOT_REQUIRED.ko : PILOT_REQUIRED.en;
+      if (!form.serviceDate) missing.serviceDate = need.serviceDate;
+      if (!form.serviceTime) missing.serviceTime = need.serviceTime;
+      if (!form.partySize) missing.partySize = need.partySize;
+    }
+    if (parsed.success && Object.keys(missing).length === 0) return {};
+    const all = { ...missing, ...(parsed.success ? {} : localize(fieldErrors(parsed.error))) };
     const allowed = new Set(STEP_FIELDS.slice(0, through + 1).flat() as string[]);
     return Object.fromEntries(Object.entries(all).filter(([key]) => allowed.has(key)));
   }
@@ -183,14 +249,15 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
     setBanner(null);
     try {
       const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-      const data = (await response.json().catch(() => null)) as { code?: string; trackingPath?: string; fieldErrors?: Record<string, string> } | null;
+      const data = (await response.json().catch(() => null)) as { code?: string; trackingPath?: string; fieldErrors?: Record<string, string>; error?: string; pilot?: string } | null;
       if (response.status === 201 && data?.code && data.trackingPath) {
         setDone({ code: data.code, trackingPath: data.trackingPath });
       } else if (response.status === 422 && data?.fieldErrors) {
         setErrors(localize(data.fieldErrors));
         setBanner(t.errors.generic);
       } else {
-        setBanner(response.status === 429 ? t.errors.rate : t.errors.network);
+        // Pilot refusals (restaurants only, daily limit) come with their own explanation in the customer's language.
+        setBanner(data?.pilot && data.error ? data.error : response.status === 429 ? t.errors.rate : t.errors.network);
       }
     } catch {
       setBanner(t.errors.network);
@@ -276,7 +343,8 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                   label={t.fields.date}
                   value={(form.serviceDate || undefined) as never}
                   onChange={(value) => set("serviceDate", (value as string | undefined) ?? "")}
-                  isOptional
+                  isOptional={!pilot}
+                  isRequired={pilot}
                   status={status("serviceDate")}
                 />
                 <TimeInput
@@ -286,7 +354,8 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                   hourFormat="24h"
                   increment={30}
                   hasClear
-                  isOptional
+                  isOptional={!pilot}
+                  isRequired={pilot}
                   status={status("serviceTime")}
                 />
               </div>
@@ -297,7 +366,8 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                   onChange={(value) => set("partySize", Number.isFinite(value) ? String(value) : "")}
                   min={1}
                   max={200}
-                  isOptional
+                  isOptional={!pilot}
+                  isRequired={pilot}
                   status={status("partySize")}
                 />
                 <NumberInput
@@ -323,14 +393,14 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                 isOptional
                 status={status("location")}
               />
-              <VStack gap={1.5}>
+              {!pilot && <VStack gap={1.5}>
                 <Text type="label">{t.fields.plan}</Text>
                 <SegmentedControl label={t.fields.plan} value={form.plan} onChange={(value) => set("plan", value as Plan)} layout="fill">
                   <SegmentedControlItem value="PAY_PER_TASK" label={t.fields.planTask} />
                   <SegmentedControlItem value="VIP_WEEKLY" label={t.fields.planWeek} />
                   <SegmentedControlItem value="VIP_MONTHLY" label={t.fields.planMonth} />
                 </SegmentedControl>
-              </VStack>
+              </VStack>}
             </VStack>
           )}
 
@@ -410,7 +480,7 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                     {preview.categories.map((category) => CATEGORY_LABEL[category][locale]).join(", ")}
                   </MetadataListItem>
                   <MetadataListItem label={t.slip.agents}>
-                    {preview.agents.map((agent) => AGENT_META[agent].name).join(", ")}
+                    {preview.agents.map((agent) => (locale === "ko" ? AGENT_META[agent].nameKo : AGENT_META[agent].name)).join(", ")}
                   </MetadataListItem>
                   <MetadataListItem label={t.slip.priority}>
                     {preview.urgency === "URGENT" ? <Badge variant="warning" label={t.slip.urgent} /> : t.slip.normal}
@@ -420,7 +490,7 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                 <VStack gap={1.5}>
                   {preview.quote.lineItems.map((item) => (
                     <HStack key={item.label} hAlign="between" gap={3}>
-                      <Text color="secondary">{item.label}</Text>
+                      <Text color="secondary">{locale === "ko" ? (KO_FEE_LABEL[item.label] ?? item.label) : item.label}</Text>
                       <Text hasTabularNumbers>{formatMoney(item.amountCents)}</Text>
                     </HStack>
                   ))}
@@ -429,7 +499,7 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                   <Text type="label">{t.slip.fee}</Text>
                   <Text type="display-3" hasTabularNumbers>{formatMoney(preview.quote.totalCents)}</Text>
                 </HStack>
-                <Text type="supporting" color="secondary">{t.slip.note}</Text>
+                <Text type="supporting" color="secondary">{pilot ? PILOT_NOTE[locale === "ko" ? "ko" : "en"] : t.slip.note}</Text>
               </>
             ) : (
               <Text color="secondary">{t.slip.empty}</Text>
