@@ -253,3 +253,19 @@ describe("pilot scope", () => {
     expect(classifyRequest({ message: "강남 피부과 예약해 주세요" }).categories).not.toContain("DINING");
   });
 });
+
+describe("plan venues", () => {
+  it("gives the customer facts and links, not the researcher's notes", async () => {
+    const { planVenues } = await import("@/lib/orchestrator/plan-venues");
+    const result = JSON.stringify({
+      tracks: [{ id: "dining", findings: [{ name: "월가갈비 서울시청본점", nameEn: "Wallga Galbi", address: "서울특별시 중구 세종대로18길 22 1층 (259 m from City Hall Station)", url: "https://example.com/wallga", priceMinKrw: 20000, priceMaxKrw: 40000, priceBasis: "per person, not verified", bookingChannel: "CatchTable online booking: did not check whether it needs a Korean phone number", confidence: "HIGH" }] }],
+    });
+    const [venue] = planVenues([{ type: "parallel_research", status: "DONE", result }]);
+    expect(venue.address).toBe("서울특별시 중구 세종대로18길 22 1층");
+    expect(venue.price).toBe("20,000 KRW – 40,000 KRW");
+    expect(venue.booking).toBe("CatchTable");
+    expect(venue.naverMap).toContain("map.naver.com/p/search/");
+    expect(venue.url).toBe("https://example.com/wallga");
+    expect(planVenues([{ type: "parallel_research", status: "QUEUED", result }])).toEqual([]);
+  });
+});

@@ -317,7 +317,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                                 variant="primary"
                                 confirm={byOperator ? { title: "이 작업을 실행할까요?", description: "고객을 대신해 전화하거나 예약합니다. 지출은 설정한 한도까지만 가능합니다." } : { title: `${agentName}에게 실행을 맡길까요?`, description: "전화를 걸거나 예약을 하고, 설정한 한도까지 지출할 수 있습니다." }}
                               >
-                                {unpaid && <FormCheck name="overrideUnpaid" label="고객이 아직 결제하지 않았습니다. 그래도 진행합니다." />}
+                                {unpaid && <FormCheck name="overrideUnpaid" label="고객이 아직 진행을 요청하지 않았습니다. 그래도 진행합니다." />}
                               </OpForm>
                             )}
                             {(taskStatus === "QUEUED" || taskStatus === "NEEDS_INPUT") && <OpForm intent="dispatch" hidden={{ taskId: task.id }} label="지시 완료로 표시" />}

@@ -3,7 +3,7 @@
  * thing to do next. Pure, so the rules can be tested without a database.
  */
 
-export const GUIDE_STEPS = ["리서치·견적", "무료 플랜 발송", "고객 결제", "전화·예약 실행", "검수·브리핑", "완료"] as const;
+export const GUIDE_STEPS = ["리서치·견적", "무료 플랜 발송", "고객 진행 요청", "전화·예약 실행", "검수·브리핑", "완료"] as const;
 
 export type GuideTask = { id: string; agent: string; stage: number; status: string; requiresApproval: boolean; title: string };
 export type GuideInput = {
@@ -69,7 +69,7 @@ export function operatorGuide(input: GuideInput): Guide {
   }
 
   // 3. Payment
-  if (!input.paid) return sendFirst({ step: 2, kind: "wait", title: "고객의 결제를 기다리는 중입니다", detail: "고객이 자기 페이지에서 플랜을 보고 결제하면 다음 단계가 열립니다. 지금 할 일은 없습니다.", anchor: null, action: null });
+  if (!input.paid) return sendFirst({ step: 2, kind: "wait", title: "고객의 진행 요청을 기다리는 중입니다", detail: "고객이 자기 페이지에서 플랜을 보고 진행을 요청하면(유료 운영 시 결제하면) 다음 단계가 열립니다. 지금 할 일은 없습니다.", anchor: null, action: null });
 
   // 4. Execution
   const exec = tasks.filter((task) => task.stage === 2 && open(task));

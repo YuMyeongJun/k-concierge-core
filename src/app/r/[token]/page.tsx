@@ -8,7 +8,7 @@ import { PayButton } from "@/components/app/PayButton";
 import { answerWouldPay, sendCustomerNote } from "./actions";
 import { Badge, Banner, Button, Card, Divider, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Step, Stepper, Text, VStack } from "@/components/ui";
 import { db } from "@/lib/db";
-import { planVenues } from "@/lib/orchestrator/places";
+import { planVenues } from "@/lib/orchestrator/plan-venues";
 import { CATEGORY_LABEL, REQUEST_STATUS_LABEL, formatKst, formatMoney, parseJson, type Category, type QuoteLineItem, type RequestStatus } from "@/lib/domain";
 import { affiliateLinks, paymentMode, pilotMode } from "@/lib/env";
 
