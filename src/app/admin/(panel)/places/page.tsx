@@ -31,7 +31,7 @@ async function Places() {
       </VStack>
       {places.length === 0 ? (
         <Card>
-          <EmptyState title="아직 쌓인 업체가 없습니다" description="그록의 리서치 결과가 기록되면 자동으로 채워집니다." />
+          <EmptyState title="아직 쌓인 업체가 없습니다" description="스카우트의 리서치 결과가 기록되면 자동으로 채워집니다." />
         </Card>
       ) : (
         <Table>

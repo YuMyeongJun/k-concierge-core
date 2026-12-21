@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import Stripe from "stripe";
 import { db } from "@/lib/db";
 import { formatMoney, parseJson, type QuoteLineItem, type RequestStatus } from "@/lib/domain";
-import { appUrl, paymentMode, stripeSecretKey, trackingUrl } from "@/lib/env";
+import { goAheadMessage } from "@/lib/customer-messages";
+import { appUrl, paymentMode, pilotMode, stripeSecretKey, trackingUrl } from "@/lib/env";
 import { notifyCustomer } from "@/lib/notify";
 import { logEvent } from "@/lib/orchestrator/lifecycle";
 import { canMoveRequest } from "@/lib/orchestrator/state-machine";
@@ -28,7 +29,7 @@ export function getStripe(): Stripe {
 }
 
 export type CheckoutOutcome =
-  | { ok: true; url: string; mode: "stripe" | "mock" }
+  | { ok: true; url: string; mode: "stripe" | "mock" | "pilot" }
   | { ok: false; httpStatus: 404 | 409 | 502; error: string };
 
 export async function createCheckout(publicToken: string): Promise<CheckoutOutcome> {
@@ -42,6 +43,18 @@ export async function createCheckout(publicToken: string): Promise<CheckoutOutco
 
   const lineItems = parseJson<QuoteLineItem[]>(request.quoteLineItems, []);
   const returnUrl = trackingUrl(request.publicToken);
+
+  // Pilot: no money changes hands. The click is recorded as a go-ahead at the quoted fee.
+  if (pilotMode()) {
+    if (!request.planSentAt) return { ok: false, httpStatus: 409, error: "Your plan is not ready yet" };
+    const providerRef = `pilot_${randomBytes(12).toString("hex")}`;
+    await db.payment.create({
+      data: { requestId: request.id, provider: "PILOT", providerRef, amountCents: request.quoteAmountCents, currency: request.quoteCurrency, checkoutUrl: returnUrl },
+    });
+    const started = await markPaymentPaid(providerRef);
+    if (!started.ok) return { ok: false, httpStatus: 409, error: started.error ?? "Could not start" };
+    return { ok: true, url: returnUrl, mode: "pilot" };
+  }
   const mode = paymentMode();
 
   // Reuse an open checkout for the same amount so a second click cannot create a second charge.
@@ -150,20 +163,23 @@ export async function markPaymentPaid(
     requestId: request.id,
     type: "PAYMENT_RECEIVED",
     actor: "CUSTOMER",
-    message: `결제 ${formatMoney(payment.amountCents, payment.currency)} 확인 (${payment.provider === "MOCK" ? "모의 결제" : "Stripe"}).`,
+    message:
+      payment.provider === "PILOT"
+        ? `고객이 진행을 요청했습니다 (시범 운영 무료, 정가 ${formatMoney(payment.amountCents, payment.currency)}).`
+        : `결제 ${formatMoney(payment.amountCents, payment.currency)} 확인 (${payment.provider === "MOCK" ? "모의 결제" : "Stripe"}).`,
   });
-  await notifyCustomer(request.id, "PAYMENT", {
-    subject: `Payment received · ${request.code}`,
-    body: [
-      `Hello ${request.customerName.trim().split(/\s+/)[0]},`,
-      "",
-      `We received your payment of ${formatMoney(payment.amountCents, payment.currency)} for request ${request.code}. Our desk is starting on it now.`,
-      "",
-      `Follow progress: ${trackingUrl(request.publicToken)}`,
-      "",
-      "K-Concierge AI desk",
-    ].join("\n"),
-  });
+  await notifyCustomer(
+    request.id,
+    "PAYMENT",
+    goAheadMessage({
+      language: request.language,
+      name: request.customerName,
+      code: request.code,
+      url: trackingUrl(request.publicToken),
+      pilot: payment.provider === "PILOT",
+      amount: formatMoney(payment.amountCents, payment.currency),
+    }),
+  );
   return { ok: true };
 }
 

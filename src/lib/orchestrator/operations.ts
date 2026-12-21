@@ -14,7 +14,8 @@ import {
   type RequestStatus,
   type TaskStatus,
 } from "@/lib/domain";
-import { trackingUrl } from "@/lib/env";
+import { briefingSubject, planMessage } from "@/lib/customer-messages";
+import { pilotMode, trackingUrl } from "@/lib/env";
 import { notifyCustomer } from "@/lib/notify";
 import { voidPendingCheckouts } from "@/lib/payments";
 import { agentWebhookSchema, quoteLineItemsSchema } from "@/lib/validation";
@@ -311,27 +312,20 @@ export async function sendQuote(requestId: string, options: { actor?: string } =
     await db.request.updateMany({ where: { id: requestId, status: "PLANNED" }, data: { status: "QUOTED" } });
   }
   await db.request.update({ where: { id: requestId }, data: { planSentAt: new Date() } });
-  const lines = (JSON.parse(request.quoteLineItems || "[]") as QuoteLineItem[])
-    .map((item) => `- ${item.label}: ${formatMoney(item.amountCents, request.quoteCurrency)}`)
-    .join("\n");
-  await notifyCustomer(requestId, "QUOTE", {
-    subject: `Your free plan · ${request.code}`,
-    body: [
-      `Hello ${request.customerName.trim().split(/\s+/)[0]},`,
-      "",
-      `Your free plan for request ${request.code} is ready. Open the link below to see the options we found.`,
-      "",
-      "There is nothing to pay so far. If you would like us to make the call or the booking for you, the desk fee is:",
-      lines,
-      `Total service fee: ${formatMoney(request.quoteAmountCents, request.quoteCurrency)}`,
-      "",
-      "Venue, provider, and product costs are billed at cost and are not included.",
-      "",
-      `See your plan, and pay only if you want us to go ahead: ${trackingUrl(request.publicToken)}`,
-      "",
-      "K-Concierge AI desk",
-    ].join("\n"),
-  });
+  await notifyCustomer(
+    requestId,
+    "QUOTE",
+    planMessage({
+      language: request.language,
+      name: request.customerName,
+      code: request.code,
+      url: trackingUrl(request.publicToken),
+      pilot: pilotMode(),
+      lineItems: parseJson<QuoteLineItem[]>(request.quoteLineItems, []),
+      totalCents: request.quoteAmountCents,
+      currency: request.quoteCurrency,
+    }),
+  );
   await logEvent({
     requestId,
     type: "QUOTE_SENT",
@@ -431,7 +425,7 @@ export async function sendBriefing(requestId: string, options: { actor?: string 
   });
   if (claimed.count === 0) return fail("브리핑이 이미 발송되었습니다");
 
-  await notifyCustomer(requestId, "BRIEFING", { subject: `Your K-Concierge briefing · ${request.code}`, body });
+  await notifyCustomer(requestId, "BRIEFING", { subject: briefingSubject(request.language, request.code), body });
   await logEvent({
     requestId,
     type: "BRIEFING_SENT",

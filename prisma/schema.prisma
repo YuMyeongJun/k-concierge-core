@@ -57,6 +57,9 @@ model Request {
   briefingStatus String    @default("NONE")
   briefingSentAt DateTime?
   operatorNotes  String?
+  /// Pilot: the customer's answer to "would you have paid for this?" (YES, NO)
+  wouldPay       String?
+  wouldPayAt     DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

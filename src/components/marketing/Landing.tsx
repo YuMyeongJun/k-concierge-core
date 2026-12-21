@@ -1,4 +1,5 @@
 import { ArrowRight, Briefcase, ChevronDown, LifeBuoy, ShoppingBag, Stethoscope, UtensilsCrossed } from "lucide-react";
+import { pilotMode } from "@/lib/env";
 import Link from "next/link";
 import { DarkTheme } from "@/components/Providers";
 import type { Locale } from "@/lib/i18n";
@@ -53,7 +54,7 @@ export function Landing({ locale }: { locale: Locale }) {
               <span>{t.hero.title[0]}</span>
               <span>{t.hero.title[1]}</span>
             </h1>
-            <p className="mk-hero__lead">{t.hero.lead}</p>
+            <p className="mk-hero__lead">{pilotMode() ? t.pilot.heroLead : t.hero.lead}</p>
             <div className="mk-hero__actions">
               <Link href={t.nav.request} className="mk-btn mk-btn--solid">
                 {t.hero.primary}
@@ -140,7 +141,7 @@ export function Landing({ locale }: { locale: Locale }) {
         <section id="pricing" className="mk-section">
           <Reveal className="mk-head mk-head--center">
             <h2 className="mk-h2">{t.pricing.title}</h2>
-            <p className="mk-lead">{t.pricing.lead}</p>
+            <p className="mk-lead">{pilotMode() ? t.pilot.pricingNote : t.pricing.lead}</p>
           </Reveal>
           <div className="mk-plans">
             {t.pricing.plans.map((plan, index) => (

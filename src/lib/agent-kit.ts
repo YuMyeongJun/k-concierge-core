@@ -28,17 +28,17 @@ export const AGENT_SETUP_KO: Record<AgentCode, { app: string; where: string; too
     tools: "아래 지침은 실행을 다른 사람이나 도구에 맡길 때만 씁니다. 그 경우에도 '승인하고 실행 시작'을 누른 뒤의 지시서만 전달하세요.",
   },
   MUSE: {
-    app: "Meta AI (Instagram·Threads)",
+    app: "Claude 등 지침을 넣을 수 있는 AI 채팅 앱",
     where: "AI 스튜디오의 맞춤 AI 지침에 붙여넣습니다. 지침 칸이 없는 화면에서는 티켓의 '지침 포함 복사'를 사용해 대화 첫 메시지로 보냅니다.",
     tools: "DM 답장은 초안만 작성합니다. 실제 발송은 운영자가 확인 후 직접 합니다.",
   },
   DOTS: {
-    app: "ChatGPT",
+    app: "Claude 등 지침을 넣을 수 있는 AI 채팅 앱",
     where: "맞춤형 GPT(또는 프로젝트)를 만들고 '지침(Instructions)'에 붙여넣습니다. 고객 한 명당 대화 하나를 유지하면 체류 기간 추적이 이어집니다.",
-    tools: "ChatGPT의 예약 작업(Tasks)을 켜 두면 nextCheckAt 시각에 다시 확인하도록 맡길 수 있습니다.",
+    tools: "앱에 예약 작업 기능이 있으면 켜 두어 nextCheckAt 시각에 다시 확인하도록 맡길 수 있습니다.",
   },
   GROK: {
-    app: "Grok",
+    app: "Claude 등 웹 검색이 되는 AI 채팅 앱",
     where: "설정의 '맞춤 지침(Custom instructions)'에 붙여넣거나, 티켓의 '지침 포함 복사'로 새 대화의 첫 메시지로 보냅니다.",
     tools: "웹 검색(DeepSearch)을 켜고 실행하세요. 고객 이름과 연락처는 전달되지 않습니다.",
   },

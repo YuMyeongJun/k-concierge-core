@@ -115,6 +115,14 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
     autoSend: autopilotAutoSend(),
     tasks: request.tasks,
   });
+  // How each researched venue takes bookings (CatchTable, Naver, phone only), for the execution guide.
+  const bookingChannels = new Map<string, string>();
+  for (const task of request.tasks) {
+    if (task.agent !== "GROK" || task.status !== "DONE") continue;
+    for (const track of parseJson<{ tracks?: { findings?: { name?: string; bookingChannel?: string | null }[] }[] }>(task.result, {}).tracks ?? []) {
+      for (const finding of track.findings ?? []) if (finding.name && finding.bookingChannel) bookingChannels.set(finding.name, finding.bookingChannel);
+    }
+  }
   const channelName = CONTACT_LABEL[request.contactChannel as ContactChannel] ?? request.contactChannel;
 
   return (
@@ -172,13 +180,13 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                 <HStack gap={3} vAlign="center" wrap="wrap">
                   <Badge variant="success" label="오토파일럿 켜짐" />
                   <Text type="supporting" color="secondary">
-                    듀엣, 그록, 뮤즈, 닷 티켓은 Claude API가 자동으로 실행합니다{autopilotAutoSend() ? ". 무료 플랜과 최종 브리핑도 자동 발송됩니다" : ". 고객 발송은 직접 확인 후 누릅니다"}. {assistantApproves() ? "결제된 식당 예약 전화는 AI 비서가 검토해 승인하고 연결된 실행 도구로 보냅니다. 나머지는 운영자가 직접 합니다." : "전화와 예약은 운영자가 직접 실행합니다."}
+                    듀엣, 스카우트, 뮤즈, 닷 티켓은 Claude API가 자동으로 실행합니다{autopilotAutoSend() ? ". 무료 플랜과 최종 브리핑도 자동 발송됩니다" : ". 고객 발송은 직접 확인 후 누릅니다"}. {assistantApproves() ? "결제된 식당 예약 전화는 AI 비서가 검토해 승인하고 연결된 실행 도구로 보냅니다. 나머지는 운영자가 직접 합니다." : "전화와 예약은 운영자가 직접 실행합니다."}
                   </Text>
                   {!closed && <OpForm intent="autopilot" hidden={{ requestId: request.id }} label="지금 실행" size="sm" />}
                 </HStack>
               </Card>
             ) : (
-              <Banner status="info" title="오토파일럿이 꺼져 있습니다" description="서버에 ANTHROPIC_API_KEY 를 설정하면 듀엣, 그록, 뮤즈, 닷 티켓과 무료 플랜 발송이 자동으로 진행됩니다. 지금은 아래 안내대로 직접 실행하세요." collapsible={false} />
+              <Banner status="info" title="오토파일럿이 꺼져 있습니다" description="서버에 ANTHROPIC_API_KEY 를 설정하면 듀엣, 스카우트, 뮤즈, 닷 티켓과 무료 플랜 발송이 자동으로 진행됩니다. 지금은 아래 안내대로 직접 실행하세요." collapsible={false} />
             )}
             <Text color="secondary">
               프롬프트를 복사해 해당 AI 앱에 붙여넣고, 돌아온 JSON을 같은 티켓의 답변 붙여넣기에 넣으세요. 앱에 시스템 프롬프트를 아직 넣지 않았다면 <Link href="/admin/agents">에이전트 설정</Link>에서 먼저 복사하거나, 지침 포함 복사로 새 대화에 한 번에 보내세요.
@@ -208,6 +216,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                           spendLimitKrw?: number;
                         })
                       : null;
+                    const channel = exec?.target?.name ? bookingChannels.get(exec.target.name) : undefined;
                     return (
                       <Card key={task.id} padding={4}>
                         <VStack gap={3}>
@@ -250,7 +259,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                               <VStack gap={2}>
                                 <Text weight="semibold">실행 안내</Text>
                                 <Text type="supporting" color="secondary">
-                                  {awaiting ? "승인하면 이 작업을 직접 진행합니다. 전화는 아래 스크립트를 그대로 읽으면 됩니다." : "아래 내용대로 직접 전화하거나 예약한 뒤 결과를 기록하세요."}
+                                  {awaiting ? "승인하면 이 작업을 직접 진행합니다. 온라인 예약이 되는 곳은 그쪽으로 먼저 예약하고, 전화는 아래 스크립트를 그대로 읽으면 됩니다." : "아래 내용대로 직접 전화하거나 예약한 뒤 결과를 기록하세요."}
                                 </Text>
                                 <MetadataList>
                                   <MetadataListItem label="대상">{exec.target?.name ?? "리서치 결과에서 직접 고르세요"}</MetadataListItem>
@@ -262,6 +271,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                                       </Link>
                                     </MetadataListItem>
                                   )}
+                                  {channel && <MetadataListItem label="예약 방법">{channel}</MetadataListItem>}
                                   <MetadataListItem label="지출 한도">{exec.spendLimitKrw ? `${exec.spendLimitKrw.toLocaleString("ko-KR")}원` : "없음 (결제·예약금 불가)"}</MetadataListItem>
                                   {(exec.fallbackOptions?.length ?? 0) > 0 && <MetadataListItem label="안 될 때 대안">{exec.fallbackOptions!.join(" / ")}</MetadataListItem>}
                                 </MetadataList>
@@ -461,6 +471,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                 <MetadataListItem label="요금제">{PLAN_LABEL_KO[request.plan as Plan] ?? request.plan}</MetadataListItem>
                 <MetadataListItem label="유입">{SOURCE_KO[request.source] ?? request.source}</MetadataListItem>
                 <MetadataListItem label="접수">{kst(request.createdAt)}</MetadataListItem>
+                {request.wouldPay && <MetadataListItem label="지불 의사 (시범)">{request.wouldPay === "YES" ? "유료였어도 이용" : "유료면 이용 안 함"}</MetadataListItem>}
                 <MetadataListItem label="개인정보 동의">{request.privacyConsentAt ? kst(request.privacyConsentAt) : "폼 동의 없음 (DM·직접 등록)"}</MetadataListItem>
               </MetadataList>
               <Card variant="muted" padding={3}>

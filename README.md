@@ -19,18 +19,18 @@ flowchart TD
     R --> Q[(Agent Task Queue<br/>SQLite / libSQL)]
 
     subgraph S1[1단계: 기획·리서치]
-      D1[Claude Duet<br/>요청 분석·견적·일정표]
-      G[Grok Bot<br/>병렬 리서치]
-      M[Meta Muse<br/>DM 응대·제휴 소싱]
+      D1[Duet<br/>요청 분석·견적·일정표]
+      G[Scout<br/>병렬 리서치]
+      M[Muse<br/>DM 응대·제휴 소싱]
     end
     subgraph S2[2단계: 실행]
       P[운영자 실행<br/>한국어 전화·예약을 사람이 직접]
     end
     subgraph S3[3단계: 검수·브리핑]
-      D2[Claude Duet<br/>최종 QA·고객 브리핑]
+      D2[Duet<br/>최종 QA·고객 브리핑]
     end
     subgraph S4[4단계: 체류 모니터링]
-      T[ChatGPT Dots<br/>리마인드·변경 추적]
+      T[Dots<br/>리마인드·변경 추적]
     end
 
     Q --> S1
@@ -48,11 +48,11 @@ flowchart TD
 
 | 에이전트 | 역할 | 티켓 종류 |
 | --- | --- | --- |
-| Claude Duet | PM & Billing: 요청 분석, 견적·일정표, 최종 검수, 고객 브리핑 | `intake_quote`, `final_qa_briefing` |
+| Duet | PM & Billing: 요청 분석, 견적·일정표, 최종 검수, 고객 브리핑 | `intake_quote`, `final_qa_briefing` |
 | 운영자 실행 (티켓 코드 `PICKLE`) | Local Execution: 운영자가 직접 하는 한국어 전화 예약·예매·구매 | `phone_reservation`, `web_booking`, `purchase_proxy`, `urgent_call` |
-| Meta Muse | Social & Sourcing: Instagram/Threads DM, 제휴 숙소·쇼핑·통역 소싱 | `dm_intake`, `dm_followup`, `partner_sourcing` |
-| ChatGPT Dots | Long-term Monitor: 체류 기간 리마인드, 예약 변경·취소 추적 | `stay_monitor`, `check_in`, `change_event` |
-| Grok Bot | Parallel Research: 맛집·통역·교통·가격 비교 병렬 리서치 | `parallel_research` |
+| Muse | Social & Sourcing: Instagram/Threads DM, 제휴 숙소·쇼핑·통역 소싱 | `dm_intake`, `dm_followup`, `partner_sourcing` |
+| Dots | Long-term Monitor: 체류 기간 리마인드, 예약 변경·취소 추적 | `stay_monitor`, `check_in`, `change_event` |
+| Scout (티켓 코드 `GROK`) | Parallel Research: 맛집·통역·교통·가격 비교 병렬 리서치 | `parallel_research` |
 
 ### 요청과 티켓의 상태
 
@@ -174,7 +174,9 @@ Prisma 7 + libSQL(SQLite / Turso) · zod · Stripe · Vitest
 
 ## 오토파일럿
 
-`ANTHROPIC_API_KEY` 를 설정하면 서버가 Claude API로 듀엣·그록(웹 검색)·뮤즈·닷 티켓을 직접 실행합니다. 요청이 들어오면 리서치 → 무료 플랜 작성 → 고객 발송까지 사람 없이 진행되고, 결제와 운영자의 전화·예약이 끝나면 최종 검수와 브리핑 발송도 자동입니다.
+역할 이름(Duet, Scout, Muse, Dots)은 이 서비스의 자체 이름이며 네 역할 모두 Claude API로 실행합니다. 리서치 역할의 내부 코드 `GROK`, 실행 역할의 코드 `PICKLE` 은 저장된 티켓과 웹훅 호환을 위해 그대로 둡니다.
+
+`ANTHROPIC_API_KEY` 를 설정하면 서버가 Claude API로 듀엣·스카우트(웹 검색)·뮤즈·닷 티켓을 직접 실행합니다. 요청이 들어오면 리서치 → 무료 플랜 작성 → 고객 발송까지 사람 없이 진행되고, 결제와 운영자의 전화·예약이 끝나면 최종 검수와 브리핑 발송도 자동입니다.
 
 - 자동화하지 않는 것: 전화·예약·구매. 운영자가 **승인하고 실행 시작** 을 누른 뒤 직접 합니다.
 - 실패하면 해당 티켓이 `확인 필요` 로 돌아오고, 수동(복사·붙여넣기) 흐름은 그대로 쓸 수 있습니다. 키가 없으면 전부 수동입니다.

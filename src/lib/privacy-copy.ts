@@ -60,7 +60,7 @@ const en: PrivacyCopy = {
       heading: "Who receives it",
       body: [
         "The venue or provider we contact for you (restaurant, clinic, interpreter, shop): the name for the booking, party size and what is needed to book. Nothing else.",
-        "AI service providers that process requests on our instructions: Anthropic (Claude), OpenAI (ChatGPT), xAI (Grok) and Meta (Meta AI). Each receives only what its task needs; the research assistant receives no name or contact details.",
+        "The AI service provider that processes requests on our instructions: Anthropic (Claude). Each task is sent only what it needs; the research assistant receives no name or contact details.",
         "Stripe for payment, and our email and messaging delivery providers for the messages we send you.",
         "Several of these providers are located in the United States, so your information is transferred outside Korea when we handle your request.",
       ],
@@ -117,7 +117,7 @@ const ko: PrivacyCopy = {
       heading: "제공받는 자와 처리 위탁",
       body: [
         "대신 연락하는 업체(식당, 병원, 통역사, 매장): 예약자 이름, 인원 등 예약에 필요한 정보만 전달합니다.",
-        "저희 지시에 따라 요청을 처리하는 AI 서비스 제공자: Anthropic(Claude), OpenAI(ChatGPT), xAI(Grok), Meta(Meta AI). 각 서비스에는 해당 작업에 필요한 정보만 전달하며, 리서치 담당에는 이름과 연락처를 전달하지 않습니다.",
+        "저희 지시에 따라 요청을 처리하는 AI 서비스 제공자: Anthropic(Claude). 각 작업에는 필요한 정보만 전달하며, 리서치 담당에는 이름과 연락처를 전달하지 않습니다.",
         "결제를 위한 Stripe, 안내 메시지 발송을 위한 이메일·메시지 발송 서비스.",
         "이들 중 여러 곳이 미국에 있어, 요청을 처리하는 과정에서 개인정보가 국외로 이전됩니다.",
       ],

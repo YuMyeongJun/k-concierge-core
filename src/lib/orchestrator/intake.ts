@@ -11,7 +11,8 @@ import {
   type Category,
   type RequestSource,
 } from "@/lib/domain";
-import { trackingUrl } from "@/lib/env";
+import { receivedMessage } from "@/lib/customer-messages";
+import { pilotMode, trackingUrl } from "@/lib/env";
 import { alertOperator, notifyCustomer } from "@/lib/notify";
 import type { RequestInput } from "@/lib/validation";
 import { classifyRequest } from "./classifier";
@@ -150,20 +151,11 @@ export async function createRequest(
   const url = trackingUrl(created.publicToken);
 
   if (options.notify !== false) {
-    await notifyCustomer(created.id, "RECEIVED", {
-      subject: `We have your request · ${created.code}`,
-      body: [
-        `Hello ${input.customerName.trim().split(/\s+/)[0]},`,
-        "",
-        `Thank you. Your K-Concierge request ${created.code} is with our desk (${categoryNames}).`,
-        "We are researching your options now and will send you a free plan. There is nothing to pay for it.",
-        `If you then want us to act on it, the desk fee is about ${formatMoney(quote.totalCents)}. Venue, provider, and product costs are billed at cost and are not included.`,
-        "",
-        `Follow progress here: ${url}`,
-        "",
-        "K-Concierge AI desk",
-      ].join("\n"),
-    });
+    await notifyCustomer(
+      created.id,
+      "RECEIVED",
+      receivedMessage({ language: input.language, name: input.customerName, code: created.code, url, pilot: pilotMode(), services: input.language === "ko" ? classification.categories.map((category) => CATEGORY_LABEL[category].ko).join(", ") : categoryNames, feeCents: quote.totalCents }),
+    );
     await alertOperator(
       `New request ${created.code}${classification.urgency === "URGENT" ? " [URGENT]" : ""}: ${categoryNames} via ${input.contactChannel}`,
     );

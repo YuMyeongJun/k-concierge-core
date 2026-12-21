@@ -89,3 +89,34 @@ export function executorDispatchSecret(): string | null {
 export function automationEnabled(): boolean {
   return autopilotEnabled() || Boolean(executorDispatchUrl());
 }
+
+/**
+ * Pilot: the service runs free while demand is being measured. Going ahead costs
+ * the customer nothing, intake is capped per day, and only restaurant requests
+ * are taken. The quoted fee is still shown, so a click on "go ahead" and the
+ * answer to "would you have paid?" say something about willingness to pay.
+ */
+export function pilotMode(): boolean {
+  return process.env.PILOT?.trim().toLowerCase() === "on";
+}
+
+export function pilotDailyLimit(): number {
+  const value = Number(process.env.PILOT_DAILY_LIMIT);
+  return Number.isInteger(value) && value > 0 ? value : 10;
+}
+
+export type AffiliateLink = { label: string; url: string; lang?: string };
+
+/** AFFILIATE_LINKS is a JSON array of {label, url, lang?}. Shown on the customer's page with a disclosure. */
+export function affiliateLinks(language: string): AffiliateLink[] {
+  try {
+    const parsed: unknown = JSON.parse(process.env.AFFILIATE_LINKS || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is AffiliateLink => typeof item?.label === "string" && typeof item?.url === "string" && /^https:\/\//.test(item.url))
+      .filter((item) => !item.lang || item.lang === language)
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}

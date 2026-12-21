@@ -2,7 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { taskTitleKo } from "@/lib/admin-ko";
 import { AGENT_META, TASK_STATUS_LABEL, formatMoney, type AgentCode, type TaskStatus } from "@/lib/domain";
-import { trackingUrl } from "@/lib/env";
+import { stepDoneMessage } from "@/lib/customer-messages";
+import { pilotMode, trackingUrl } from "@/lib/env";
 import { alertOperator, notifyCustomer } from "@/lib/notify";
 import { duetQuoteSchema, type AgentWebhookInput } from "@/lib/validation";
 import { logEvent, syncRequestStatus } from "./lifecycle";
@@ -119,7 +120,7 @@ export async function ingestAgentResult(
 
 async function applyDoneEffects(ctx: {
   task: { id: string; agent: string; type: string; stage: number; title: string };
-  request: { id: string; code: string; publicToken: string; paymentStatus: string; briefingStatus: string; customerName: string };
+  request: { id: string; code: string; publicToken: string; paymentStatus: string; briefingStatus: string; customerName: string; language: string };
   input: AgentWebhookInput;
 }): Promise<void> {
   const { task, request, input } = ctx;
@@ -170,20 +171,10 @@ async function applyDoneEffects(ctx: {
   // Execution milestones reach the customer as a fixed, factual update. Agent-written text
   // goes to the customer only through the briefing, which the operator approves.
   if (task.stage === 2) {
-    await notifyCustomer(request.id, "UPDATE", {
-      subject: `Update on your request · ${request.code}`,
-      body: [
-        `Hello ${request.customerName.trim().split(/\s+/)[0]},`,
-        "",
-        `Good news: a step of your request ${request.code} is done.`,
-        ...(input.summary ? ["", input.summary] : []),
-        "",
-        "We are checking the details and will send your full briefing shortly.",
-        "",
-        `Follow progress: ${trackingUrl(request.publicToken)}`,
-        "",
-        "K-Concierge AI desk",
-      ].join("\n"),
-    });
+    await notifyCustomer(
+      request.id,
+      "UPDATE",
+      stepDoneMessage({ language: request.language, name: request.customerName, code: request.code, url: trackingUrl(request.publicToken), pilot: pilotMode(), summary: input.summary ?? null }),
+    );
   }
 }

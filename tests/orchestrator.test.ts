@@ -245,3 +245,11 @@ describe("operator guide", () => {
     expect(operatorGuide({ ...base, autopilot: true, tasks: [task({ status: "NEEDS_INPUT" })] })).toMatchObject({ step: 0, kind: "do", anchor: "task-t1" });
   });
 });
+
+describe("pilot scope", () => {
+  it("reads a Korean restaurant request as dining", async () => {
+    const { classifyRequest } = await import("@/lib/orchestrator/classifier");
+    expect(classifyRequest({ message: "강남역 근처에서 부모님 모시고 갈 한정식집 4명 예약 부탁드려요" }).categories).toEqual(["DINING"]);
+    expect(classifyRequest({ message: "강남 피부과 예약해 주세요" }).categories).not.toContain("DINING");
+  });
+});

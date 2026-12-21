@@ -3,6 +3,7 @@ import type { Locale } from "@/lib/i18n";
 /** Copy for the marketing site. Kept apart from the request app's dictionary. */
 export type SiteCopy = {
   nav: { services: string; how: string; pricing: string; faq: string; cta: string; otherLocale: string; otherLocaleHref: string; mode: string; home: string; request: string };
+  pilot: { heroLead: string; pricingNote: string };
   hero: { title: [string, string]; lead: string; primary: string; secondary: string; scroll: string; chips: string[] };
   demo: {
     title: string; lead: string; points: { title: string; body: string }[];
@@ -25,6 +26,10 @@ export type SiteCopy = {
 
 const en: SiteCopy = {
   nav: { services: "Services", how: "How it works", pricing: "Pricing", faq: "FAQ", cta: "Start a request", otherLocale: "한국어", otherLocaleHref: "/ko", mode: "Switch between light and dark", home: "/", request: "/request" },
+  pilot: {
+    heroLead: "Tell us what you want to eat. We find the place and make the Korean phone call. Free during our pilot, restaurants only.",
+    pricingNote: "Free pilot: every fee below is waived for now, and we take restaurant requests only.",
+  },
   hero: {
     title: ["Your personal", "Korean AI desk"],
     lead: "From Korean phone reservations to executive business support. Your first plan is free.",
@@ -77,7 +82,7 @@ const en: SiteCopy = {
     lead: "The agents research, plan and keep watch. A person at our desk makes every call, booking and payment.",
     items: [
       { name: "Duet", role: "Plan and quote", body: "Reads your request, prepares the itinerary and the quote, and checks the result at the end." },
-      { name: "Grok", role: "Research", body: "Compares venues, prices and transport options in parallel." },
+      { name: "Scout", role: "Research", body: "Compares venues, prices and transport options in parallel." },
       { name: "Muse", role: "Social and sourcing", body: "Answers Instagram and Threads messages and finds partner options." },
       { name: "Desk operator", role: "Local execution", body: "A person who phones the venue in Korean and makes the booking for you." },
       { name: "Dots", role: "Stay monitor", body: "Sends reminders and watches for changes until you leave." },
@@ -134,6 +139,10 @@ const en: SiteCopy = {
 
 const ko: SiteCopy = {
   nav: { services: "서비스", how: "작동 방식", pricing: "요금", faq: "자주 묻는 질문", cta: "요청 시작하기", otherLocale: "English", otherLocaleHref: "/", mode: "라이트/다크 전환", home: "/ko", request: "/ko/request" },
+  pilot: {
+    heroLead: "조건만 알려 주세요. 맞는 식당을 찾아 비교하고, 원하시면 전화 예약까지 대신합니다. 시범 운영 기간에는 무료이며 식당 요청만 받습니다.",
+    pricingNote: "시범 운영 중: 아래 수수료는 지금 모두 면제이며, 식당 요청만 받습니다.",
+  },
   hero: {
     title: ["나만의", "한국 AI 데스크"],
     lead: "한국어 전화 예약부터 임원급 비즈니스 지원까지. 첫 플랜은 무료입니다.",
@@ -144,7 +153,7 @@ const ko: SiteCopy = {
   },
   demo: {
     title: "편한 언어로 요청하세요. 한국어로 처리합니다.",
-    lead: "한국의 많은 식당, 병원, 미용실은 한국어 전화로만 예약을 받습니다. 필요한 것을 적어 주시면 데스크가 대신 전화합니다.",
+    lead: "회식, 가족 모임, 손님 접대처럼 조건이 까다로운 자리일수록 찾는 데 시간이 듭니다. 인원, 예산, 지역, 못 먹는 음식을 적어 주시면 후보를 비교해 드리고, 전화 예약도 대신합니다. 한국어가 서툰 분은 영어, 일본어, 중국어로 적으셔도 됩니다.",
     points: [
       { title: "한 번만 적으면 됩니다", body: "영어, 일본어, 중국어로. 한국어를 몰라도 됩니다." },
       { title: "무료 플랜을 먼저 받습니다", body: "선택지를 조사해 플랜으로 보내 드립니다. 카드 등록도, 요금도 없습니다." },
@@ -177,7 +186,7 @@ const ko: SiteCopy = {
     lead: "AI 비서가 조사하고 기획하고 지켜봅니다. 전화, 예약, 결제는 데스크의 사람이 직접 합니다.",
     items: [
       { name: "듀엣", role: "기획과 견적", body: "요청을 분석해 일정표와 견적을 만들고 마지막에 결과를 검수합니다." },
-      { name: "그록", role: "리서치", body: "장소, 가격, 교통편을 병렬로 비교합니다." },
+      { name: "스카우트", role: "리서치", body: "장소, 가격, 교통편을 병렬로 비교합니다." },
       { name: "뮤즈", role: "소셜과 소싱", body: "Instagram, Threads 메시지에 답하고 제휴 옵션을 찾습니다." },
       { name: "데스크 운영자", role: "현지 실행", body: "사람이 한국어로 직접 전화하고 예약합니다." },
       { name: "닷", role: "체류 모니터", body: "출국까지 리마인드를 보내고 변경을 추적합니다." },

@@ -7,11 +7,11 @@
 
 | 폴더 | 에이전트 | 프롬프트 언어 |
 | --- | --- | --- |
-| `01-duet` | Claude Duet (PM & Billing) | 영어 |
+| `01-duet` | Duet (PM & Billing) | 영어 |
 | `02-pickle` | 운영자 실행 (Local Execution, 티켓 코드 PICKLE). 기본은 운영자가 직접 처리 | 한국어 |
-| `03-muse` | Meta Muse (Social & Sourcing) | 영어 |
-| `04-dots` | ChatGPT Dots (Long-term Monitor) | 영어 |
-| `05-grok` | Grok Bot (Parallel Research) | 영어 |
+| `03-muse` | Muse (Social & Sourcing) | 영어 |
+| `04-dots` | Dots (Long-term Monitor) | 영어 |
+| `05-grok` | Scout (Parallel Research, 티켓 코드 GROK) | 영어 |
 
 `shared/webhook-envelope.schema.json` 은 `POST /api/webhooks/agents` 본문의 스키마입니다.
 
@@ -27,7 +27,7 @@
 
 ## 지켜지는 규칙
 
-- 에이전트별로 필요한 고객 정보만 전달됩니다. Grok에는 이름과 연락처가 가지 않습니다.
+- 에이전트별로 필요한 고객 정보만 전달됩니다. 스카우트에는 이름과 연락처가 가지 않습니다.
 - 실행 담당은 `params.approval.approved` 가 true일 때만 실행하도록 지시받으며, 서버도 승인 전 결과를 거절합니다.
 - 웹훅 비밀값은 프롬프트에 포함되지 않습니다. 자동화 도구의 비밀 저장소에만 두세요.
 - 스키마를 바꾸면 `npm test` 가 `buildAgentInput` 의 실제 출력과 대조해 어긋남을 잡아냅니다.

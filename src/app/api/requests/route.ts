@@ -2,6 +2,8 @@ import { isAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { parseJson } from "@/lib/domain";
 import { errorJson, json, readJson } from "@/lib/http";
+import { pilotDailyLimit, pilotMode } from "@/lib/env";
+import { classifyRequest } from "@/lib/orchestrator/classifier";
 import { createRequest } from "@/lib/orchestrator/intake";
 import { kickAutopilot } from "@/lib/orchestrator/kick";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -34,6 +36,25 @@ export async function POST(request: Request) {
 
   // Honeypot: bots fill every field. Answer as if it worked, store nothing.
   if (parsed.data.website) return json({ ok: true, code: "KC-000000-0000", trackingUrl: null }, 201);
+
+  // Pilot: restaurant requests only, and a daily cap so a burst cannot run up the AI bill.
+  if (pilotMode()) {
+    const korean = parsed.data.language === "ko";
+    const { categories } = classifyRequest({ message: parsed.data.message, serviceDate: null, hint: parsed.data.category ?? null });
+    if (!categories.every((category) => category === "DINING" || category === "GENERAL")) {
+      return errorJson(
+        422,
+        korean
+          ? "시범 운영 기간에는 식당 추천과 예약 요청만 받습니다. 긴급한 상황은 112(경찰), 119(구급), 1330(관광 안내)으로 연락하세요."
+          : "During our pilot we only take restaurant requests. In an emergency call 112 (police), 119 (ambulance) or 1330 (travel helpline, English).",
+        { pilot: "scope" },
+      );
+    }
+    const kstMidnight = new Date(Math.floor((Date.now() + 9 * 3_600_000) / 86_400_000) * 86_400_000 - 9 * 3_600_000);
+    if ((await db.request.count({ where: { createdAt: { gte: kstMidnight }, source: "WEB" } })) >= pilotDailyLimit()) {
+      return errorJson(429, korean ? "오늘 받을 수 있는 요청이 모두 찼습니다. 내일 다시 요청해 주세요." : "We have taken all the requests we can today. Please come back tomorrow.", { pilot: "full" });
+    }
+  }
 
   try {
     const created = await createRequest(parsed.data, { source: "WEB" });
