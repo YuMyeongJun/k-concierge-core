@@ -13,7 +13,8 @@ import type { Locale } from "@/lib/i18n";
 /** Fill these in before launch. Shown on the /privacy page. */
 export const PRIVACY_OPERATOR = {
   name: "K-Concierge AI",
-  contact: "privacy@example.com",
+  /** Set NEXT_PUBLIC_PRIVACY_CONTACT where the site is hosted, so the address stays out of the repository. */
+  contact: process.env.NEXT_PUBLIC_PRIVACY_CONTACT?.trim() || "privacy@example.com",
   /** How long a finished request is kept before its personal data is erased (scripts/privacy.ts purge). */
   retentionDays: 180,
 };
