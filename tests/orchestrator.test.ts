@@ -1,0 +1,180 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import Ajv2020 from "ajv/dist/2020";
+import { describe, expect, it } from "vitest";
+import { AGENT_META, type AgentCode } from "@/lib/domain";
+import { classifyRequest } from "@/lib/orchestrator/classifier";
+import { planTasks, type PlanInput } from "@/lib/orchestrator/planner";
+import { buildQuote, sumLineItems } from "@/lib/orchestrator/pricing";
+import { buildAgentInput, buildAgentPrompt, type PromptRequest, type PromptTask } from "@/lib/orchestrator/prompts";
+import { canMoveRequest, canMoveTask, deriveRequestStatus } from "@/lib/orchestrator/state-machine";
+
+const NOW = new Date("2026-12-21T03:00:00Z");
+
+describe("classifier", () => {
+  it("finds dining and business in the Gangnam scenario", () => {
+    const result = classifyRequest({
+      message: "Please book a fine dining restaurant in Gangnam for 4 and arrange a Korean-English interpreter for a business meeting.",
+    });
+    expect(result.categories).toEqual(expect.arrayContaining(["DINING", "BUSINESS"]));
+    expect(result.urgency).toBe("NORMAL");
+  });
+
+  it("reads Japanese, Chinese and Korean requests", () => {
+    expect(classifyRequest({ message: "江南のレストランを予約してください" }).categories).toContain("DINING");
+    expect(classifyRequest({ message: "请帮我预约皮肤科医院" }).categories).toContain("MEDICAL_BEAUTY");
+    expect(classifyRequest({ message: "비즈니스 미팅 통역이 필요합니다" }).categories).toContain("BUSINESS");
+  });
+
+  it("marks an emergency as urgent", () => {
+    const result = classifyRequest({ message: "I lost my passport and need help right now, this is urgent" });
+    expect(result.categories).toContain("EMERGENCY");
+    expect(result.urgency).toBe("URGENT");
+  });
+
+  it("falls back to general and always honours the customer's own pick", () => {
+    expect(classifyRequest({ message: "hello there" }).categories).toEqual(["GENERAL"]);
+    expect(classifyRequest({ message: "hello there", hint: "SHOPPING" }).categories).toContain("SHOPPING");
+  });
+
+  it("treats a service date within a day as urgent", () => {
+    const soon = new Date(NOW.getTime() + 6 * 60 * 60 * 1000);
+    expect(classifyRequest({ message: "dinner reservation", serviceDate: soon, now: NOW }).urgency).toBe("URGENT");
+  });
+});
+
+const basePlan: PlanInput = {
+  categories: ["DINING", "BUSINESS"],
+  signals: [],
+  urgency: "NORMAL",
+  plan: "PAY_PER_TASK",
+  contactChannel: "WHATSAPP",
+  source: "WEB",
+  hasServiceDate: true,
+};
+
+describe("planner", () => {
+  it("creates tickets for all five agents in the Gangnam scenario", () => {
+    const tasks = planTasks(basePlan);
+    expect(new Set(tasks.map((task) => task.agent))).toEqual(new Set(["DUET", "GROK", "MUSE", "PICKLE", "DOTS"]));
+    expect(tasks.filter((task) => task.agent === "PICKLE")).toHaveLength(2);
+  });
+
+  it("gates every Pickle ticket behind operator approval", () => {
+    for (const categories of [["DINING"], ["MEDICAL_BEAUTY"], ["SHOPPING"], ["EMERGENCY"], ["BUSINESS"]] as const) {
+      const pickle = planTasks({ ...basePlan, categories: [...categories] }).filter((task) => task.agent === "PICKLE");
+      expect(pickle.length).toBeGreaterThan(0);
+      expect(pickle.every((task) => task.requiresApproval)).toBe(true);
+    }
+  });
+
+  it("does not hold an emergency call for payment", () => {
+    const pickle = planTasks({ ...basePlan, categories: ["EMERGENCY"], urgency: "URGENT" }).filter((task) => task.agent === "PICKLE");
+    expect(pickle.every((task) => !task.requiresPayment)).toBe(true);
+  });
+
+  it("opens and closes with Duet", () => {
+    const duet = planTasks(basePlan).filter((task) => task.agent === "DUET").map((task) => task.type);
+    expect(duet).toEqual(["intake_quote", "final_qa_briefing"]);
+  });
+
+  it("adds a DM follow-up for Instagram customers and skips Dots with no date and no pass", () => {
+    const tasks = planTasks({ ...basePlan, contactChannel: "INSTAGRAM", hasServiceDate: false });
+    expect(tasks.some((task) => task.agent === "MUSE" && task.type === "dm_followup")).toBe(true);
+    expect(tasks.some((task) => task.agent === "DOTS")).toBe(false);
+  });
+});
+
+describe("pricing", () => {
+  it("line items add up to the total", () => {
+    const quote = buildQuote({ categories: ["DINING", "BUSINESS"], plan: "PAY_PER_TASK", urgency: "URGENT" });
+    expect(sumLineItems(quote.lineItems)).toBe(quote.totalCents);
+    expect(quote.totalCents).toBeGreaterThan(0);
+  });
+});
+
+describe("state machine", () => {
+  it("allows the forward path and blocks skipping payment or reopening", () => {
+    expect(canMoveRequest("PLANNED", "QUOTED")).toBe(true);
+    expect(canMoveRequest("REVIEW", "DELIVERED")).toBe(true);
+    expect(canMoveRequest("PLANNED", "DELIVERED")).toBe(false);
+    expect(canMoveRequest("CANCELLED", "IN_PROGRESS")).toBe(false);
+  });
+
+  it("only lets a sensitive ticket leave approval through dispatch or cancel", () => {
+    expect(canMoveTask("NEEDS_APPROVAL", "DISPATCHED")).toBe(true);
+    expect(canMoveTask("NEEDS_APPROVAL", "DONE")).toBe(false);
+    expect(canMoveTask("DONE", "QUEUED")).toBe(false);
+  });
+
+  it("moves a request to review once plan and execution tickets are done", () => {
+    const tasks = [
+      { stage: 1, status: "DONE" },
+      { stage: 2, status: "DONE" },
+      { stage: 3, status: "QUEUED" },
+    ] as Parameters<typeof deriveRequestStatus>[1];
+    expect(deriveRequestStatus("IN_PROGRESS", tasks)).toBe("REVIEW");
+    expect(deriveRequestStatus("DELIVERED", tasks)).toBeNull();
+  });
+});
+
+describe("agent prompts", () => {
+  const request: PromptRequest = {
+    code: "KC-261221-TEST",
+    customerName: "James Carter",
+    contactChannel: "WHATSAPP",
+    contactHandle: "+1 415 555 0100",
+    language: "en",
+    message: "Book a fine dining restaurant in Gangnam for 4 and an interpreter for a meeting.",
+    categories: JSON.stringify(["DINING", "BUSINESS"]),
+    urgency: "NORMAL",
+    serviceDate: new Date("2026-12-30T10:00:00Z"),
+    serviceHasTime: true,
+    serviceDateEnd: null,
+    partySize: 4,
+    budgetAmount: 800,
+    budgetCurrency: "USD",
+    location: "Gangnam, Seoul",
+    plan: "PAY_PER_TASK",
+    quoteAmountCents: 5800,
+    quoteLineItems: "[]",
+  };
+  const classification = classifyRequest({ message: request.message });
+  const specs = planTasks({ ...basePlan, categories: classification.categories, signals: classification.signals });
+  const tasks: PromptTask[] = specs.map((spec, index) => ({
+    id: `task_${index}`,
+    agent: spec.agent,
+    type: spec.type,
+    status: spec.requiresApproval ? "NEEDS_APPROVAL" : "QUEUED",
+    priority: spec.priority,
+    approvedAt: null,
+    params: JSON.stringify(spec.params),
+    result: null,
+    resultSummary: null,
+  }));
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+
+  it.each(tasks.map((task) => [`${task.agent} ${task.type}`, task] as const))("%s input matches its published schema", (_name, task) => {
+    const dir = AGENT_META[task.agent as AgentCode].dir;
+    const schema = JSON.parse(readFileSync(join(process.cwd(), "agents", dir, "io-schema.json"), "utf8"));
+    const validate = ajv.compile({ ...schema.$defs.input, $defs: schema.$defs });
+    const input = buildAgentInput({ request, task, siblings: tasks, trackingUrl: "https://example.com/r/x", now: NOW });
+    const valid = validate(input);
+    expect(validate.errors ?? []).toEqual([]);
+    expect(valid).toBe(true);
+  });
+
+  it("keeps the customer's contact details away from the research agent", () => {
+    const grok = tasks.find((task) => task.agent === "GROK")!;
+    const prompt = buildAgentPrompt({ request, task: grok, siblings: tasks, trackingUrl: "https://example.com/r/x", now: NOW });
+    expect(prompt).not.toContain("+1 415 555 0100");
+    expect(prompt).not.toContain("James Carter");
+  });
+
+  it("tells Pickle not to act before approval, and never leaks the webhook secret", () => {
+    const pickle = tasks.find((task) => task.agent === "PICKLE")!;
+    const prompt = buildAgentPrompt({ request, task: pickle, siblings: tasks, trackingUrl: "https://example.com/r/x", now: NOW });
+    expect(prompt).toContain("승인 전");
+    expect(prompt).not.toContain(process.env.AGENT_WEBHOOK_SECRET ?? "local-dev-webhook-secret");
+  });
+});

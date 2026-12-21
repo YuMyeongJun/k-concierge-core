@@ -1,0 +1,163 @@
+// K-Concierge AI data model.
+// SQLite has no native enums; status columns are strings whose allowed values
+// are defined and enforced in src/lib/domain.ts and src/lib/orchestrator/state-machine.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Request {
+  id          String @id @default(cuid())
+  /// Human-friendly reference shown to the customer and operator, e.g. KC-260314-7QXM
+  code        String @unique
+  /// Unguessable token for the customer's tracking link. Never expose `id` publicly.
+  publicToken String @unique
+  status      String @default("PLANNED")
+  source      String @default("WEB")
+
+  customerName   String
+  contactChannel String
+  contactHandle  String
+  language       String @default("en")
+
+  message         String
+  /// JSON array of category codes
+  categories      String
+  primaryCategory String
+  urgency         String    @default("NORMAL")
+  serviceDate     DateTime?
+  /// false when the customer gave a date but no time of day
+  serviceHasTime  Boolean   @default(false)
+  serviceDateEnd  DateTime?
+  partySize       Int?
+  budgetAmount    Int?
+  budgetCurrency  String?
+  location        String?
+
+  plan             String  @default("PAY_PER_TASK")
+  quoteAmountCents Int     @default(0)
+  quoteCurrency    String  @default("USD")
+  /// JSON array of { label, amountCents }
+  quoteLineItems   String  @default("[]")
+  paymentStatus    String  @default("UNPAID")
+
+  /// The free plan: options and next steps the customer sees before paying.
+  planDraft  String?
+  planSentAt DateTime?
+
+  briefingDraft  String?
+  briefingStatus String    @default("NONE")
+  briefingSentAt DateTime?
+  operatorNotes  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tasks         AgentTask[]
+  events        RequestEvent[]
+  payments      Payment[]
+  notifications Notification[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model AgentTask {
+  id        String  @id @default(cuid())
+  requestId String
+  request   Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  agent    String
+  type     String
+  title    String
+  /// 1 plan and research, 2 execution, 3 QA and briefing, 4 stay monitoring
+  stage    Int     @default(1)
+  status   String  @default("QUEUED")
+  priority String  @default("NORMAL")
+
+  requiresApproval Boolean   @default(false)
+  requiresPayment  Boolean   @default(false)
+  approvedAt       DateTime?
+  dispatchedAt     DateTime?
+  completedAt      DateTime?
+
+  /// JSON object of task-specific parameters fixed at planning time
+  params        String  @default("{}")
+  /// JSON object returned by the agent
+  result        String?
+  resultSummary String?
+  needsOperator String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([requestId])
+  @@index([agent, status])
+  @@index([status])
+}
+
+model RequestEvent {
+  id        String   @id @default(cuid())
+  requestId String
+  request   Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  taskId    String?
+  type      String
+  /// CUSTOMER, SYSTEM, OPERATOR, or an agent code
+  actor     String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+model Payment {
+  id          String    @id @default(cuid())
+  requestId   String
+  request     Request   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  provider    String
+  /// Stripe Checkout Session id, or a mock reference
+  providerRef String    @unique
+  amountCents Int
+  currency    String    @default("USD")
+  status      String    @default("PENDING")
+  checkoutUrl String?
+  createdAt   DateTime  @default(now())
+  paidAt      DateTime?
+
+  @@index([requestId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  requestId String
+  request   Request   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  kind      String
+  channel   String
+  recipient String
+  subject   String?
+  body      String
+  /// SENT delivered by a provider, MANUAL waiting for the operator to send by hand, FAILED
+  status    String    @default("MANUAL")
+  provider  String?
+  error     String?
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([requestId, createdAt])
+  @@index([status])
+}
+
+/// Idempotency ledger for inbound webhooks (agent results, Stripe events, DMs).
+model WebhookReceipt {
+  id         String   @id @default(cuid())
+  source     String
+  key        String
+  receivedAt DateTime @default(now())
+
+  @@unique([source, key])
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://k-concierge.ai/schemas/agents/shared/webhook-envelope.schema.json",
+  "title": "Agent result webhook — POST /api/webhooks/agents",
+  "description": "Body accepted by the control tower. An agent's output object is a valid body as-is. Authenticate with the header `Authorization: Bearer <AGENT_WEBHOOK_SECRET>`.",
+  "type": "object",
+  "properties": {
+    "taskId": {
+      "type": "string"
+    },
+    "agent": {
+      "enum": [
+        "DUET",
+        "PICKLE",
+        "MUSE",
+        "DOTS",
+        "GROK"
+      ]
+    },
+    "status": {
+      "enum": [
+        "IN_PROGRESS",
+        "DONE",
+        "NEEDS_INPUT",
+        "FAILED"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "result": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Agent-specific. See each agent's io-schema.json#/$defs/output/properties/result."
+    },
+    "needsOperator": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Optional. A repeated key is acknowledged and ignored."
+    }
+  },
+  "required": [
+    "taskId",
+    "agent",
+    "status"
+  ]
+}

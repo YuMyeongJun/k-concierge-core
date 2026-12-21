@@ -1,0 +1,419 @@
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AutoRefresh } from "@/components/admin/AutoRefresh";
+import { BriefingEditor } from "@/components/admin/BriefingEditor";
+import { CopyButton } from "@/components/admin/CopyButton";
+import { FormCheck, FormNumber, FormText, FormTextArea } from "@/components/admin/fields";
+import { OpForm } from "@/components/admin/OpForm";
+import { PlanEditor } from "@/components/admin/PlanEditor";
+import { QuoteEditor } from "@/components/admin/QuoteEditor";
+import { Badge, Banner, Button, Card, CodeBlock, Collapsible, Divider, EmptyState, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Text, VStack } from "@/components/ui";
+import { ACTOR_KO, PAYMENT_STATUS_KO, SOURCE_KO, STAGE_NAME_KO, taskTitleKo } from "@/lib/admin-ko";
+import { requireAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
+import {
+  AGENT_META,
+  CATEGORY_LABEL,
+  CONTACT_LABEL,
+  LANGUAGE_LABEL,
+  PLAN_LABEL_KO,
+  REQUEST_STATUS_LABEL,
+  TASK_STATUS_LABEL,
+  formatKst,
+  formatMoney,
+  parseJson,
+  type AgentCode,
+  type Category,
+  type ContactChannel,
+  type Language,
+  type Plan,
+  type QuoteLineItem,
+  type RequestStatus,
+  type TaskStatus,
+} from "@/lib/domain";
+import { trackingUrl } from "@/lib/env";
+import { buildAgentPrompt } from "@/lib/orchestrator/prompts";
+import { nextRequestStatuses } from "@/lib/orchestrator/state-machine";
+
+export default function RequestDetailPage(props: PageProps<"/admin/requests/[id]">) {
+  return (
+    <Suspense
+      fallback={
+        <VStack gap={4}>
+          <Skeleton height={56} />
+          <Skeleton height={480} />
+        </VStack>
+      }
+    >
+      <Detail params={props.params} />
+    </Suspense>
+  );
+}
+
+const kst = (date: Date | string | null | undefined, withTime = true) => formatKst(date, withTime, "ko");
+
+type BadgeVariant = "neutral" | "info" | "success" | "warning" | "error";
+const TASK_BADGE: Partial<Record<TaskStatus, BadgeVariant>> = {
+  NEEDS_APPROVAL: "warning",
+  DISPATCHED: "info",
+  IN_PROGRESS: "info",
+  NEEDS_INPUT: "error",
+  FAILED: "error",
+  DONE: "success",
+};
+
+/** A link that opens the customer's own channel with the message ready, for sending by hand. */
+function handoffLink(channel: string, recipient: string, subject: string | null, body: string): string | null {
+  if (channel === "WHATSAPP") return `https://wa.me/${recipient.replace(/\D/g, "")}?text=${encodeURIComponent(body)}`;
+  if (channel === "EMAIL") return `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject ?? "")}&body=${encodeURIComponent(body)}`;
+  if (channel === "INSTAGRAM") return `https://ig.me/m/${encodeURIComponent(recipient.replace(/^@/, ""))}`;
+  return null;
+}
+
+function Prose({ children }: { children: string }) {
+  return (
+    <Text as="p" display="block">
+      <span className="whitespace-pre-wrap break-words">{children}</span>
+    </Text>
+  );
+}
+
+async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "params">) {
+  await requireAdmin();
+  const { id } = await params;
+
+  const request = await db.request.findUnique({
+    where: { id },
+    include: {
+      tasks: { orderBy: [{ stage: "asc" }, { createdAt: "asc" }] },
+      events: { orderBy: { createdAt: "desc" }, take: 60 },
+      notifications: { orderBy: { createdAt: "desc" } },
+      payments: { orderBy: { createdAt: "desc" } },
+    },
+  });
+  if (!request) notFound();
+
+  const status = request.status as RequestStatus;
+  const categories = parseJson<Category[]>(request.categories, ["GENERAL"]);
+  const lineItems = parseJson<QuoteLineItem[]>(request.quoteLineItems, []);
+  const paid = request.paymentStatus === "PAID";
+  const tracking = trackingUrl(request.publicToken);
+  const now = new Date();
+  const stages = [...new Set(request.tasks.map((task) => task.stage))];
+  const moves = nextRequestStatuses(status).filter((next) => next !== "PAID" && next !== "DELIVERED" && next !== "REVIEW");
+  const closed = status === "CANCELLED" || status === "CLOSED";
+  const channelName = CONTACT_LABEL[request.contactChannel as ContactChannel] ?? request.contactChannel;
+
+  return (
+    <VStack gap={6}>
+      <AutoRefresh />
+      <VStack gap={2}>
+        <Link href="/admin">전체 요청</Link>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <Heading level={1}>{request.code}</Heading>
+          <Badge variant="info" label={REQUEST_STATUS_LABEL[status].ko} />
+          {status !== "PAID" && <Badge variant={paid ? "success" : "warning"} label={paid ? "결제 완료" : request.paymentStatus === "PENDING" ? "결제 진행 중" : "미결제"} />}
+          {request.urgency === "URGENT" && <Badge variant="error" label="긴급" />}
+          <HStack gap={2} wrap="wrap" className="ml-auto">
+            {moves.map((next) => (
+              <OpForm
+                key={next}
+                intent="status"
+                hidden={{ requestId: request.id, to: next }}
+                label={next === "CANCELLED" ? "요청 취소" : `${REQUEST_STATUS_LABEL[next].ko} 단계로 변경`}
+                variant={next === "CANCELLED" ? "destructive" : "secondary"}
+                confirm={next === "CANCELLED" ? { title: "이 요청을 취소할까요?", description: "열려 있는 티켓도 모두 취소됩니다." } : undefined}
+              />
+            ))}
+          </HStack>
+        </HStack>
+      </VStack>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+        <VStack gap={6}>
+          <VStack gap={4}>
+            <Heading level={2}>에이전트 티켓</Heading>
+            {stages.map((stage) => (
+              <VStack key={stage} gap={3}>
+                <Heading level={3}>
+                  {stage}. {STAGE_NAME_KO[stage] ?? "기타"}
+                </Heading>
+                {request.tasks
+                  .filter((task) => task.stage === stage)
+                  .map((task) => {
+                    const taskStatus = task.status as TaskStatus;
+                    const meta = AGENT_META[task.agent as AgentCode];
+                    const agentName = meta?.nameKo ?? task.agent;
+                    const prompt = buildAgentPrompt({ request, task, siblings: request.tasks, trackingUrl: tracking, now });
+                    const unpaid = task.requiresPayment && !paid;
+                    const taskParams = parseJson<{ target?: { name?: string; phone?: string; url?: string }; spendLimitKrw?: number }>(task.params, {});
+                    const open = taskStatus !== "DONE" && taskStatus !== "CANCELLED";
+                    const awaiting = taskStatus === "NEEDS_APPROVAL";
+                    return (
+                      <Card key={task.id} padding={4}>
+                        <VStack gap={3}>
+                          <HStack gap={2} vAlign="center" wrap="wrap">
+                            <span id={`task-${task.id}`} className="scroll-mt-24" />
+                            <Text weight="semibold" size="lg">
+                              {agentName}
+                            </Text>
+                            <Text color="secondary">{meta?.roleKo}</Text>
+                            <Badge variant={TASK_BADGE[taskStatus] ?? "neutral"} label={TASK_STATUS_LABEL[taskStatus]?.ko ?? task.status} />
+                            {task.priority === "URGENT" && <Badge variant="error" label="긴급" />}
+                            {task.requiresApproval && <Badge label={task.approvedAt ? `승인 ${kst(task.approvedAt)}` : "민감 작업"} />}
+                          </HStack>
+                          <Text>{taskTitleKo(task.title)}</Text>
+                          {task.resultSummary && (
+                            <Card variant="muted" padding={3}>
+                              <Text>{task.resultSummary}</Text>
+                            </Card>
+                          )}
+                          {task.needsOperator && <Banner status="error" title="운영자 확인 필요" description={task.needsOperator} collapsible={false} />}
+
+                          {task.agent === "PICKLE" && awaiting && (
+                            <Card variant="muted" padding={3}>
+                              <OpForm intent="execDetails" hidden={{ taskId: task.id }} label="실행 정보 저장">
+                                <Text type="supporting" color="secondary">
+                                  피클이 연락할 곳과 쓸 수 있는 금액을 정합니다. 비워 두면 그록의 1순위 후보가 대상이 됩니다. 승인은 여기 적힌 내용에만 적용됩니다.
+                                </Text>
+                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                  <FormText name="targetName" label="업체명" defaultValue={taskParams.target?.name ?? ""} maxLength={120} />
+                                  <FormText name="targetPhone" label="전화번호" type="tel" defaultValue={taskParams.target?.phone ?? ""} maxLength={40} />
+                                  <FormText name="targetUrl" label="웹사이트" type="url" defaultValue={taskParams.target?.url ?? ""} maxLength={300} />
+                                  <FormNumber name="spendLimitKrw" label="지출 한도 (원)" defaultValue={taskParams.spendLimitKrw ?? 0} step={1000} />
+                                </div>
+                              </OpForm>
+                            </Card>
+                          )}
+
+                          <HStack gap={2} wrap="wrap" vAlign="start">
+                            {open && <CopyButton text={prompt} label={`${agentName} 프롬프트 복사`} primary={!awaiting} />}
+                            {awaiting && !closed && (
+                              <OpForm
+                                intent="approve"
+                                hidden={{ taskId: task.id }}
+                                label="승인 및 실행"
+                                variant="primary"
+                                confirm={{ title: `${agentName}에게 실행을 맡길까요?`, description: "전화를 걸거나 예약을 하고, 설정한 한도까지 지출할 수 있습니다." }}
+                              >
+                                {unpaid && <FormCheck name="overrideUnpaid" label="고객이 아직 결제하지 않았습니다. 그래도 진행합니다." />}
+                              </OpForm>
+                            )}
+                            {(taskStatus === "QUEUED" || taskStatus === "NEEDS_INPUT") && <OpForm intent="dispatch" hidden={{ taskId: task.id }} label="지시 완료로 표시" />}
+                            {taskStatus === "FAILED" && <OpForm intent="retry" hidden={{ taskId: task.id }} label="다시 시도" />}
+                            {open && taskStatus !== "FAILED" && (
+                              <OpForm
+                                intent="cancelTask"
+                                hidden={{ taskId: task.id }}
+                                label="티켓 취소"
+                                variant="ghost"
+                                confirm={{ title: "이 티켓을 취소할까요?", description: `${agentName}이(가) 이 작업을 하지 않습니다.` }}
+                              />
+                            )}
+                          </HStack>
+
+                          {open && (
+                            <Collapsible trigger={<Text weight="medium">프롬프트 미리보기</Text>} defaultIsOpen={false}>
+                              <CodeBlock code={prompt} language="markdown" hasLanguageLabel={false} />
+                            </Collapsible>
+                          )}
+                          {open && !awaiting && (
+                            <Collapsible trigger={<Text weight="medium">에이전트 답변 붙여넣기</Text>} defaultIsOpen={false}>
+                              <OpForm intent="manualResult" hidden={{ taskId: task.id }} label="결과 기록">
+                                <FormTextArea name="reply" label={`${agentName}의 답변`} rows={6} placeholder='{"taskId":"…","agent":"…","status":"DONE","summary":"…","result":{}}' />
+                              </OpForm>
+                            </Collapsible>
+                          )}
+                          {task.result && (
+                            <Collapsible trigger={<Text weight="medium">결과 데이터</Text>} defaultIsOpen={false}>
+                              <CodeBlock code={JSON.stringify(parseJson<unknown>(task.result, task.result), null, 2)} language="json" hasLanguageLabel={false} />
+                            </Collapsible>
+                          )}
+                        </VStack>
+                      </Card>
+                    );
+                  })}
+              </VStack>
+            ))}
+          </VStack>
+
+          <VStack gap={3}>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Heading level={2}>무료 플랜</Heading>
+              <Badge variant={request.planSentAt ? "success" : "warning"} label={request.planSentAt ? `발송 ${kst(request.planSentAt)}` : "미발송"} />
+            </HStack>
+            <Text color="secondary">
+              결제 전에 고객이 무료로 받는 결과물입니다. 1단계 리서치가 끝나면 초안을 만들어 다듬은 뒤 견적과 함께 보내세요. 고객 페이지에 그대로 표시됩니다.
+            </Text>
+            <PlanEditor
+              key={request.planDraft ?? "empty"}
+              requestId={request.id}
+              initial={request.planDraft ?? ""}
+              canSend={!paid && !closed}
+              sent={request.planSentAt != null}
+              recipient={`${request.customerName} 고객의 ${channelName}`}
+              fee={formatMoney(request.quoteAmountCents, request.quoteCurrency)}
+            />
+          </VStack>
+
+          <VStack gap={3}>
+            <Heading level={2}>최종 브리핑</Heading>
+            {request.briefingStatus === "SENT" ? (
+              <Card padding={4}>
+                <VStack gap={3}>
+                  <Badge variant="success" label={`발송 ${kst(request.briefingSentAt)}`} />
+                  <Prose>{request.briefingDraft ?? ""}</Prose>
+                </VStack>
+              </Card>
+            ) : (
+              <>
+                <Text color="secondary">
+                  {status === "REVIEW"
+                    ? "초안을 티켓 결과와 대조해 수정한 뒤 발송하세요. 발송하면 요청이 완료 처리됩니다."
+                    : "기획, 리서치, 실행 티켓이 끝나면 초안이 준비됩니다. 미리 작성할 수 있고, 요청이 검수 단계가 되면 발송할 수 있습니다."}
+                </Text>
+                <BriefingEditor
+                  key={request.briefingDraft ?? "empty"}
+                  requestId={request.id}
+                  initial={request.briefingDraft ?? ""}
+                  canSend={status === "REVIEW"}
+                  recipient={`${request.customerName} 고객의 ${channelName}`}
+                />
+              </>
+            )}
+          </VStack>
+
+          <VStack gap={3}>
+            <Heading level={2}>고객에게 보내는 메시지</Heading>
+            {request.notifications.length === 0 ? (
+              <Card>
+                <EmptyState isCompact title="아직 메시지가 없습니다" />
+              </Card>
+            ) : (
+              request.notifications.map((notification) => {
+                const link = handoffLink(notification.channel, notification.recipient, notification.subject, notification.body);
+                const sent = notification.status === "SENT";
+                const channel = CONTACT_LABEL[notification.channel as ContactChannel] ?? notification.channel;
+                return (
+                  <Card key={notification.id} padding={4}>
+                    <VStack gap={3}>
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text weight="semibold">{notification.subject ?? notification.kind}</Text>
+                        <Badge
+                          variant={sent ? "success" : notification.status === "FAILED" ? "error" : "warning"}
+                          label={sent ? `발송 ${kst(notification.sentAt)}` : notification.status === "FAILED" ? "발송 실패" : "직접 발송 필요"}
+                        />
+                        <Text type="supporting" color="secondary">
+                          {channel}, {notification.recipient}
+                        </Text>
+                      </HStack>
+                      {notification.error && <Banner status="error" title={notification.error} collapsible={false} />}
+                      <Collapsible trigger={<Text weight="medium">메시지 내용</Text>} defaultIsOpen={false}>
+                        <Prose>{notification.body}</Prose>
+                      </Collapsible>
+                      {!sent && (
+                        <HStack gap={2} wrap="wrap" vAlign="start">
+                          <CopyButton text={notification.body} label="메시지 복사" />
+                          {link && <Button label={`${channel} 열기`} size="sm" href={link} target="_blank" rel="noreferrer" />}
+                          <OpForm intent="notifSent" hidden={{ notificationId: notification.id }} label="발송 완료로 표시" />
+                          <OpForm intent="notifRetry" hidden={{ notificationId: notification.id }} label="자동 발송 재시도" variant="ghost" />
+                        </HStack>
+                      )}
+                    </VStack>
+                  </Card>
+                );
+              })
+            )}
+          </VStack>
+        </VStack>
+
+        <VStack gap={4}>
+          <Card padding={4}>
+            <VStack gap={3}>
+              <Heading level={2}>고객과 요청</Heading>
+              <MetadataList>
+                <MetadataListItem label="이름">{request.customerName}</MetadataListItem>
+                <MetadataListItem label="연락처">
+                  {channelName}: {request.contactHandle}
+                </MetadataListItem>
+                <MetadataListItem label="언어">{LANGUAGE_LABEL[request.language as Language] ?? request.language}</MetadataListItem>
+                <MetadataListItem label="서비스">{categories.map((category) => CATEGORY_LABEL[category].ko).join(", ")}</MetadataListItem>
+                <MetadataListItem label="이용일">{request.serviceDate ? kst(request.serviceDate, request.serviceHasTime) : "미정"}</MetadataListItem>
+                <MetadataListItem label="인원">{request.partySize ?? "미정"}</MetadataListItem>
+                <MetadataListItem label="예산">
+                  {request.budgetAmount != null ? `${request.budgetAmount.toLocaleString("en-US")} ${request.budgetCurrency}` : "미정"}
+                </MetadataListItem>
+                <MetadataListItem label="지역">{request.location ?? "미정"}</MetadataListItem>
+                <MetadataListItem label="요금제">{PLAN_LABEL_KO[request.plan as Plan] ?? request.plan}</MetadataListItem>
+                <MetadataListItem label="유입">{SOURCE_KO[request.source] ?? request.source}</MetadataListItem>
+                <MetadataListItem label="접수">{kst(request.createdAt)}</MetadataListItem>
+              </MetadataList>
+              <Card variant="muted" padding={3}>
+                <Prose>{request.message}</Prose>
+              </Card>
+              <HStack gap={2} wrap="wrap">
+                <CopyButton text={tracking} label="고객 링크 복사" />
+                <Button label="고객 페이지 열기" size="sm" href={`/r/${request.publicToken}`} target="_blank" rel="noreferrer" />
+              </HStack>
+            </VStack>
+          </Card>
+
+          <Card padding={4}>
+            <VStack gap={3}>
+              <Heading level={2}>견적과 결제</Heading>
+              <QuoteEditor key={request.quoteLineItems} requestId={request.id} initial={lineItems} locked={paid || closed} />
+              {!paid && !closed && (
+                <Text type="supporting" color="secondary">
+                  견적은 무료 플랜과 함께 발송됩니다. 고객은 플랜을 본 뒤 실행을 원할 때만 결제합니다.
+                </Text>
+              )}
+              {request.payments.length > 0 && (
+                <>
+                  <Divider />
+                  <MetadataList>
+                    {request.payments.map((payment) => (
+                      <MetadataListItem key={payment.id} label={payment.provider === "MOCK" ? "모의 결제" : "Stripe"}>
+                        {formatMoney(payment.amountCents, payment.currency)}, {PAYMENT_STATUS_KO[payment.status] ?? payment.status}
+                        {payment.paidAt ? `, ${kst(payment.paidAt)}` : ""}
+                      </MetadataListItem>
+                    ))}
+                  </MetadataList>
+                </>
+              )}
+            </VStack>
+          </Card>
+
+          <Card padding={4}>
+            <VStack gap={3}>
+              <Heading level={2}>운영자 메모</Heading>
+              <OpForm intent="notes" hidden={{ requestId: request.id }} label="메모 저장">
+                <FormTextArea name="notes" label="메모" rows={4} defaultValue={request.operatorNotes ?? ""} />
+              </OpForm>
+            </VStack>
+          </Card>
+
+          <Card padding={4}>
+            <VStack gap={3}>
+              <Heading level={2}>타임라인</Heading>
+              <VStack gap={3}>
+                {request.events.map((event) => (
+                  <VStack key={event.id} gap={0.5}>
+                    <HStack hAlign="between" gap={2}>
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        {kst(event.createdAt)}
+                      </Text>
+                      <Text type="supporting" color="secondary">
+                        {ACTOR_KO[event.actor] ?? event.actor}
+                      </Text>
+                    </HStack>
+                    <Text>{event.message}</Text>
+                  </VStack>
+                ))}
+              </VStack>
+            </VStack>
+          </Card>
+        </VStack>
+      </div>
+    </VStack>
+  );
+}

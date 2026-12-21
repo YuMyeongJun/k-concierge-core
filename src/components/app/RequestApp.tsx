@@ -1,0 +1,423 @@
+"use client";
+
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { DateInput } from "@astryxdesign/core/DateInput";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Heading } from "@astryxdesign/core/Heading";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { Step, Stepper } from "@astryxdesign/core/Stepper";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TimeInput } from "@astryxdesign/core/TimeInput";
+import { ArrowLeft, ArrowRight, CircleCheck } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  AGENT_META,
+  CATEGORIES,
+  CATEGORY_LABEL,
+  CONTACT_CHANNELS,
+  CONTACT_LABEL,
+  CURRENCIES,
+  LANGUAGES,
+  LANGUAGE_LABEL,
+  formatMoney,
+  kstDate,
+  type Category,
+  type ContactChannel,
+  type Language,
+  type Plan,
+} from "@/lib/domain";
+import type { Dictionary, Locale } from "@/lib/i18n";
+import { classifyRequest } from "@/lib/orchestrator/classifier";
+import { planTasks } from "@/lib/orchestrator/planner";
+import { buildQuote } from "@/lib/orchestrator/pricing";
+import { fieldErrors, requestInputSchema } from "@/lib/validation";
+
+type Copy = Dictionary["request"];
+
+type FormState = {
+  message: string;
+  language: Language;
+  category: Category | "";
+  serviceDate: string;
+  serviceTime: string;
+  partySize: string;
+  budgetAmount: string;
+  budgetCurrency: (typeof CURRENCIES)[number];
+  location: string;
+  plan: Plan;
+  customerName: string;
+  contactChannel: ContactChannel;
+  contactHandle: string;
+  /** Honeypot. People never see or fill it. */
+  website: string;
+};
+
+/** Which step each field is asked on, so a validation error can send the customer back to it. */
+const STEP_FIELDS: (keyof FormState)[][] = [
+  ["message", "language", "category"],
+  ["serviceDate", "serviceTime", "partySize", "budgetAmount", "budgetCurrency", "location", "plan"],
+  ["customerName", "contactChannel", "contactHandle"],
+];
+
+const STEP_COPY: Record<Locale, { steps: string[]; titles: string[]; hints: string[]; next: string; back: string; today: string }> = {
+  en: {
+    steps: ["Request", "Details", "Contact"],
+    titles: ["What do you need in Korea?", "When, and for how many?", "Where should we reach you?"],
+    hints: ["Write it the way you would tell a hotel concierge.", "Skip anything you do not know yet.", "We send the quote and updates here."],
+    next: "Continue",
+    back: "Back",
+    today: "Today",
+  },
+  ko: {
+    steps: ["요청", "세부 정보", "연락처"],
+    titles: ["한국에서 무엇이 필요하신가요?", "언제, 몇 분이신가요?", "어디로 연락드릴까요?"],
+    hints: ["호텔 컨시어지에게 말하듯 적어 주세요.", "아직 모르는 항목은 비워 두셔도 됩니다.", "견적과 진행 상황을 이곳으로 보내 드립니다."],
+    next: "다음",
+    back: "이전",
+    today: "오늘",
+  },
+};
+
+type Done = { code: string; trackingPath: string };
+
+/**
+ * The request app: three short steps and a live summary. The summary runs the
+ * same classifier, planner and price list as the server, so what the customer
+ * sees before sending is what the desk creates.
+ */
+export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy; initialPlan: Plan }) {
+  const s = STEP_COPY[locale];
+  const [form, setForm] = useState<FormState>({
+    message: "", language: "en", category: "", serviceDate: "", serviceTime: "", partySize: "", budgetAmount: "",
+    budgetCurrency: "USD", location: "", plan: initialPlan, customerName: "", contactChannel: "WHATSAPP", contactHandle: "", website: "",
+  });
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    if (errors[key]) {
+      const rest = Object.fromEntries(Object.entries(errors).filter(([name]) => name !== key));
+      setErrors(rest);
+      if (Object.keys(rest).length === 0) setBanner(null);
+    }
+  };
+  const status = (key: keyof FormState) => (errors[key] ? { type: "error" as const, message: errors[key] } : undefined);
+
+  const preview = useMemo(() => {
+    if (form.message.trim().length < 3 && !form.category) return null;
+    const classification = classifyRequest({
+      message: form.message,
+      serviceDate: form.serviceDate && form.serviceTime ? kstDate(form.serviceDate, form.serviceTime) : null,
+      hint: form.category || null,
+    });
+    const tasks = planTasks({
+      categories: classification.categories,
+      signals: classification.signals,
+      urgency: classification.urgency,
+      plan: form.plan,
+      contactChannel: form.contactChannel,
+      source: "WEB",
+      hasServiceDate: Boolean(form.serviceDate),
+    });
+    return {
+      categories: classification.categories,
+      urgency: classification.urgency,
+      agents: [...new Set(tasks.map((task) => task.agent))],
+      quote: buildQuote({ categories: classification.categories, plan: form.plan, urgency: classification.urgency }),
+    };
+  }, [form.message, form.category, form.serviceDate, form.serviceTime, form.plan, form.contactChannel]);
+
+  const localize = (fields: Record<string, string>) =>
+    locale === "en" ? fields : Object.fromEntries(Object.entries(fields).map(([key, message]) => [key, t.errors.fields[key] ?? message]));
+
+  /** Validates the whole form and returns the errors that belong to steps up to `through`. */
+  function check(through: number): Record<string, string> {
+    const parsed = requestInputSchema.safeParse(form);
+    if (parsed.success) return {};
+    const all = localize(fieldErrors(parsed.error));
+    const allowed = new Set(STEP_FIELDS.slice(0, through + 1).flat() as string[]);
+    return Object.fromEntries(Object.entries(all).filter(([key]) => allowed.has(key)));
+  }
+
+  function goNext() {
+    const found = check(step);
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      setBanner(t.errors.generic);
+      return;
+    }
+    setBanner(null);
+    setStep((current) => Math.min(current + 1, 2));
+    window.scrollTo({ top: 0 });
+  }
+
+  async function submit() {
+    const found = check(2);
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      setBanner(t.errors.generic);
+      const firstStep = STEP_FIELDS.findIndex((fields) => fields.some((field) => field in found));
+      if (firstStep >= 0) setStep(firstStep);
+      return;
+    }
+    setBanner(null);
+    try {
+      const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      const data = (await response.json().catch(() => null)) as { code?: string; trackingPath?: string; fieldErrors?: Record<string, string> } | null;
+      if (response.status === 201 && data?.code && data.trackingPath) {
+        setDone({ code: data.code, trackingPath: data.trackingPath });
+      } else if (response.status === 422 && data?.fieldErrors) {
+        setErrors(localize(data.fieldErrors));
+        setBanner(t.errors.generic);
+      } else {
+        setBanner(response.status === 429 ? t.errors.rate : t.errors.network);
+      }
+    } catch {
+      setBanner(t.errors.network);
+    }
+  }
+
+  if (done) {
+    return (
+      <VStack gap={4} maxWidth={560} hAlign="center" paddingBlock={8} className="mx-auto text-center">
+        <CircleCheck size={56} className="text-success" aria-hidden="true" />
+        <Heading level={1} justify="center">{t.done.title}</Heading>
+        <Text type="display-3" hasTabularNumbers>{done.code}</Text>
+        <Text type="large" color="secondary" justify="center">{t.done.line}</Text>
+        <HStack gap={2} wrap="wrap" hAlign="center">
+          <Button label={t.done.track} variant="primary" size="lg" href={done.trackingPath} />
+          <Button
+            label={t.done.another}
+            size="lg"
+            onClick={() => {
+              setDone(null);
+              setStep(0);
+              setForm((current) => ({ ...current, message: "", category: "", serviceDate: "", serviceTime: "", partySize: "", budgetAmount: "", location: "" }));
+            }}
+          />
+        </HStack>
+      </VStack>
+    );
+  }
+
+  return (
+    <VStack gap={6} maxWidth={1040} paddingBlock={4} className="mx-auto w-full">
+      <Stepper activeStep={step} onStepClick={(index) => index < step && setStep(index)} label={t.title}>
+        {s.steps.map((label, index) => (
+          <Step key={label} step={index} label={label} />
+        ))}
+      </Stepper>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <VStack gap={5}>
+          <VStack gap={1}>
+            <Heading level={1}>{s.titles[step]}</Heading>
+            <Text type="large" color="secondary">{s.hints[step]}</Text>
+          </VStack>
+
+          {banner && <Banner status="error" title={banner} />}
+
+          {step === 0 && (
+            <VStack gap={4}>
+              <TextArea
+                label={t.fields.message}
+                value={form.message}
+                onChange={(value) => set("message", value)}
+                placeholder={t.fields.messagePlaceholder}
+                rows={6}
+                maxLength={2000}
+                isRequired
+                status={status("message")}
+              />
+              <VStack gap={1.5}>
+                <Text type="label">{t.fields.language}</Text>
+                <SegmentedControl label={t.fields.language} value={form.language} onChange={(value) => set("language", value as Language)} layout="fill">
+                  {LANGUAGES.map((language) => (
+                    <SegmentedControlItem key={language} value={language} label={LANGUAGE_LABEL[language]} />
+                  ))}
+                </SegmentedControl>
+              </VStack>
+              <Selector
+                label={t.fields.category}
+                value={form.category || "AUTO"}
+                onChange={(value) => set("category", value && value !== "AUTO" ? (value as Category) : "")}
+                options={[
+                  { value: "AUTO", label: t.fields.categoryAuto },
+                  ...CATEGORIES.filter((category) => category !== "GENERAL").map((category) => ({ value: category, label: CATEGORY_LABEL[category][locale] })),
+                ]}
+              />
+            </VStack>
+          )}
+
+          {step === 1 && (
+            <VStack gap={4}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <DateInput
+                  label={t.fields.date}
+                  value={(form.serviceDate || undefined) as never}
+                  onChange={(value) => set("serviceDate", (value as string | undefined) ?? "")}
+                  isOptional
+                  status={status("serviceDate")}
+                />
+                <TimeInput
+                  label={t.fields.time}
+                  value={(form.serviceTime || undefined) as never}
+                  onChange={(value) => set("serviceTime", ((value as string | undefined) ?? "").slice(0, 5))}
+                  hourFormat="24h"
+                  increment={30}
+                  hasClear
+                  isOptional
+                  status={status("serviceTime")}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px]">
+                <NumberInput
+                  label={t.fields.party}
+                  value={form.partySize ? Number(form.partySize) : null}
+                  onChange={(value) => set("partySize", Number.isFinite(value) ? String(value) : "")}
+                  min={1}
+                  max={200}
+                  isOptional
+                  status={status("partySize")}
+                />
+                <NumberInput
+                  label={t.fields.budget}
+                  value={form.budgetAmount ? Number(form.budgetAmount) : null}
+                  onChange={(value) => set("budgetAmount", Number.isFinite(value) ? String(value) : "")}
+                  min={0}
+                  isOptional
+                  status={status("budgetAmount")}
+                />
+                <Selector
+                  label={t.fields.currency}
+                  value={form.budgetCurrency}
+                  onChange={(value) => value && set("budgetCurrency", value as FormState["budgetCurrency"])}
+                  options={CURRENCIES.map((currency) => ({ value: currency, label: currency }))}
+                />
+              </div>
+              <TextInput
+                label={t.fields.location}
+                value={form.location}
+                onChange={(value) => set("location", value)}
+                placeholder={t.fields.locationPlaceholder}
+                isOptional
+                status={status("location")}
+              />
+              <VStack gap={1.5}>
+                <Text type="label">{t.fields.plan}</Text>
+                <SegmentedControl label={t.fields.plan} value={form.plan} onChange={(value) => set("plan", value as Plan)} layout="fill">
+                  <SegmentedControlItem value="PAY_PER_TASK" label={t.fields.planTask} />
+                  <SegmentedControlItem value="VIP_WEEKLY" label={t.fields.planWeek} />
+                  <SegmentedControlItem value="VIP_MONTHLY" label={t.fields.planMonth} />
+                </SegmentedControl>
+              </VStack>
+            </VStack>
+          )}
+
+          {step === 2 && (
+            <VStack gap={4}>
+              <TextInput
+                label={t.fields.name}
+                value={form.customerName}
+                onChange={(value) => set("customerName", value)}
+                autoComplete="name"
+                isRequired
+                status={status("customerName")}
+              />
+              <VStack gap={1.5}>
+                <Text type="label">{t.fields.channel}</Text>
+                <SegmentedControl label={t.fields.channel} value={form.contactChannel} onChange={(value) => set("contactChannel", value as ContactChannel)} layout="fill">
+                  {CONTACT_CHANNELS.map((channel) => (
+                    <SegmentedControlItem key={channel} value={channel} label={CONTACT_LABEL[channel]} />
+                  ))}
+                </SegmentedControl>
+              </VStack>
+              <TextInput
+                label={t.fields.handle[form.contactChannel]}
+                type={form.contactChannel === "EMAIL" ? "email" : form.contactChannel === "WHATSAPP" ? "tel" : "text"}
+                value={form.contactHandle}
+                onChange={(value) => set("contactHandle", value)}
+                placeholder={t.fields.handlePlaceholder[form.contactChannel]}
+                autoComplete={form.contactChannel === "EMAIL" ? "email" : form.contactChannel === "WHATSAPP" ? "tel" : "off"}
+                isRequired
+                status={status("contactHandle")}
+              />
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="sr-only"
+                value={form.website}
+                onChange={(event) => set("website", event.target.value)}
+              />
+            </VStack>
+          )}
+
+          <HStack gap={2} hAlign="between" paddingBlockStart={2}>
+            {step > 0 ? (
+              <Button label={s.back} variant="ghost" size="lg" icon={<ArrowLeft size={18} />} onClick={() => setStep(step - 1)} />
+            ) : (
+              <span />
+            )}
+            {step < 2 ? (
+              <Button label={s.next} variant="primary" size="lg" endContent={<ArrowRight size={18} />} onClick={goNext} />
+            ) : (
+              <Button label={t.submit} variant="primary" size="lg" clickAction={submit} />
+            )}
+          </HStack>
+        </VStack>
+
+        <Card padding={5} className="lg:sticky lg:top-24">
+          <VStack gap={4}>
+            <Heading level={2}>{t.slip.title}</Heading>
+            {preview ? (
+              <>
+                <MetadataList>
+                  <MetadataListItem label={t.slip.service}>
+                    {preview.categories.map((category) => CATEGORY_LABEL[category][locale]).join(", ")}
+                  </MetadataListItem>
+                  <MetadataListItem label={t.slip.agents}>
+                    {preview.agents.map((agent) => AGENT_META[agent].name).join(", ")}
+                  </MetadataListItem>
+                  <MetadataListItem label={t.slip.priority}>
+                    {preview.urgency === "URGENT" ? <Badge variant="warning" label={t.slip.urgent} /> : t.slip.normal}
+                  </MetadataListItem>
+                </MetadataList>
+                <Divider />
+                <VStack gap={1.5}>
+                  {preview.quote.lineItems.map((item) => (
+                    <HStack key={item.label} hAlign="between" gap={3}>
+                      <Text color="secondary">{item.label}</Text>
+                      <Text hasTabularNumbers>{formatMoney(item.amountCents)}</Text>
+                    </HStack>
+                  ))}
+                </VStack>
+                <HStack hAlign="between" vAlign="end" gap={3}>
+                  <Text type="label">{t.slip.fee}</Text>
+                  <Text type="display-3" hasTabularNumbers>{formatMoney(preview.quote.totalCents)}</Text>
+                </HStack>
+                <Text type="supporting" color="secondary">{t.slip.note}</Text>
+              </>
+            ) : (
+              <Text color="secondary">{t.slip.empty}</Text>
+            )}
+          </VStack>
+        </Card>
+      </div>
+    </VStack>
+  );
+}
