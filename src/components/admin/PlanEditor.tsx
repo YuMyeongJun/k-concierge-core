@@ -11,7 +11,7 @@ export function PlanEditor({ requestId, initial, canSend, sent, recipient, fee }
 
   return (
     <VStack gap={3}>
-      <TextArea label="무료 플랜 (고객에게 영어로 발송)" isLabelHidden rows={12} maxLength={8000} value={text} onChange={setText} />
+      <TextArea label="무료 플랜 (고객에게 고객 언어로 발송)" isLabelHidden rows={12} maxLength={8000} value={text} onChange={setText} />
       <HStack gap={2} wrap="wrap" vAlign="start">
         {canSend && (
           <OpForm

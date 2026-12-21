@@ -137,3 +137,60 @@ export async function knownPlacesBrief(input: { tracks: string[]; location: stri
     ...lines,
   ].join("\n");
 }
+
+export type PlanVenue = {
+  name: string;
+  nameEn: string | null;
+  address: string | null;
+  price: string | null;
+  booking: string | null;
+  /** The venue's own site or booking page, when the research found one. */
+  url: string | null;
+  /** Map searches by name: where the customer sees photos, the menu and reviews for themselves. */
+  naverMap: string;
+  googleMap: string;
+};
+
+/**
+ * The venues behind a plan, with links the customer can open to judge them:
+ * photos, menus and reviews live on the map services, so the desk links there
+ * instead of copying them.
+ */
+export function planVenues(tasks: { type: string; status: string; result: string | null }[]): PlanVenue[] {
+  const venues: PlanVenue[] = [];
+  const seen = new Set<string>();
+  for (const task of tasks) {
+    if (task.type !== "parallel_research" || task.status !== "DONE") continue;
+    const result = resultSchema.safeParse(parseJson<unknown>(task.result, null));
+    if (!result.success) continue;
+    for (const track of result.data.tracks) {
+      if (NOT_STORED_TRACKS.includes(track.id)) continue;
+      for (const raw of track.findings.slice(0, 8)) {
+        const finding = findingSchema.safeParse(raw);
+        if (!finding.success || seen.has(finding.data.name)) continue;
+        seen.add(finding.data.name);
+        const { name, nameEn, address, url, priceMinKrw, priceMaxKrw, priceBasis, bookingChannel } = finding.data;
+        const won = (value: number) => `${value.toLocaleString("en-US")} KRW`;
+        const price =
+          priceMinKrw != null && priceMaxKrw != null && priceMaxKrw > priceMinKrw
+            ? `${won(priceMinKrw)} – ${won(priceMaxKrw)}`
+            : priceMinKrw != null || priceMaxKrw != null
+              ? won((priceMinKrw ?? priceMaxKrw) as number)
+              : null;
+        const query = encodeURIComponent(name);
+        venues.push({
+          name,
+          nameEn: nameEn ?? null,
+          address: address ?? null,
+          price: price ? `${price}${priceBasis ? ` (${priceBasis})` : ""}` : null,
+          booking: bookingChannel ?? null,
+          url: url && /^https:\/\/[^\s]+$/.test(url) ? url : null,
+          naverMap: `https://map.naver.com/p/search/${query}`,
+          googleMap: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${address ?? "Seoul"}`)}`,
+        });
+        if (venues.length >= 5) return venues;
+      }
+    }
+  }
+  return venues;
+}

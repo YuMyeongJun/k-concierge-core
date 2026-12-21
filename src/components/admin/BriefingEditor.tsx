@@ -11,7 +11,7 @@ export function BriefingEditor({ requestId, initial, canSend, recipient }: { req
 
   return (
     <VStack gap={3}>
-      <TextArea label="브리핑 메시지 (고객에게 영어로 발송)" isLabelHidden rows={14} maxLength={8000} value={text} onChange={setText} />
+      <TextArea label="브리핑 메시지 (고객에게 고객 언어로 발송)" isLabelHidden rows={14} maxLength={8000} value={text} onChange={setText} />
       <HStack gap={2} wrap="wrap" vAlign="start">
         {canSend && (
           <OpForm

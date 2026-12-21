@@ -3,14 +3,22 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppFrame } from "@/components/app/AppFrame";
+import { CustomerNoteForm } from "@/components/app/CustomerNoteForm";
 import { PayButton } from "@/components/app/PayButton";
-import { answerWouldPay } from "./actions";
+import { answerWouldPay, sendCustomerNote } from "./actions";
 import { Badge, Banner, Button, Card, Divider, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Step, Stepper, Text, VStack } from "@/components/ui";
 import { db } from "@/lib/db";
+import { planVenues } from "@/lib/orchestrator/places";
 import { CATEGORY_LABEL, REQUEST_STATUS_LABEL, formatKst, formatMoney, parseJson, type Category, type QuoteLineItem, type RequestStatus } from "@/lib/domain";
 import { affiliateLinks, paymentMode, pilotMode } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Your request", robots: { index: false, follow: false } };
+
+/** Fee lines are stored in English; a Korean customer sees them in Korean. */
+const KO_FEE_LABEL: Record<string, string> = {
+  ...Object.fromEntries(Object.values(CATEGORY_LABEL).map((label) => [label.en, label.ko])),
+  "Same-day priority handling": "당일 우선 처리",
+};
 
 const STEP_STATUS: RequestStatus[][] = [["PLANNED"], ["QUOTED"], ["PAID"], ["IN_PROGRESS", "REVIEW"], ["DELIVERED", "CLOSED"]];
 
@@ -50,6 +58,15 @@ const COPY = {
     yes: "Yes, I would",
     no: "No, I would not",
     thanks: "Thank you for your answer.",
+    venues: "The places in your plan",
+    venuesHint: "Open a map to see photos, the menu and reviews for yourself.",
+    venueSite: "Website or booking page",
+    venuePrice: "Price",
+    venueBooking: "Booking",
+    noteTitle: "Message the desk",
+    noteHint: "Answer the questions in your plan here: a phone number the restaurant can reach, allergies, a fallback time. Please do not send passport or card numbers.",
+    noteSend: "Send to the desk",
+    noteSent: "Your messages",
     links: "Useful for your trip",
     linksNote: "These are partner links. We may earn a commission if you book through them, at no extra cost to you.",
   },
@@ -96,6 +113,15 @@ const COPY = {
     yes: "네, 이용했을 겁니다",
     no: "아니요",
     thanks: "답변 감사합니다.",
+    venues: "플랜에 나온 식당",
+    venuesHint: "지도에서 사진, 메뉴, 리뷰를 직접 확인해 보세요.",
+    venueSite: "공식 사이트·예약 페이지",
+    venuePrice: "가격",
+    venueBooking: "예약",
+    noteTitle: "데스크에 전달하기",
+    noteHint: "플랜의 질문에 여기로 답해 주세요: 식당이 연락할 전화번호, 알레르기, 대체 가능한 시간. 여권번호나 카드번호는 보내지 마세요.",
+    noteSend: "데스크에 보내기",
+    noteSent: "보내신 메시지",
     links: "함께 보면 좋은 정보",
     linksNote: "제휴 링크입니다. 이 링크로 예약하시면 저희가 수수료를 받을 수 있으며, 고객님의 비용은 같습니다.",
   },
@@ -127,11 +153,16 @@ async function RequestView({ params, searchParams }: Pick<PageProps<"/r/[token]"
 
   const request = await db.request.findUnique({
     where: { publicToken: token },
-    include: { tasks: { select: { stage: true, status: true } } },
+    include: {
+      tasks: { select: { stage: true, status: true, type: true, result: true } },
+      events: { where: { type: "CUSTOMER_NOTE" }, orderBy: { createdAt: "asc" }, select: { id: true, message: true } },
+    },
   });
   if (!request) notFound();
 
   const status = request.status as RequestStatus;
+  const notes = request.events;
+  const venues = request.planSentAt ? planVenues(request.tasks) : [];
   const categories = parseJson<Category[]>(request.categories, ["GENERAL"]);
   const lineItems = parseJson<QuoteLineItem[]>(request.quoteLineItems, []);
   const lang = request.language === "ko" ? "ko" : "en";
@@ -214,7 +245,7 @@ async function RequestView({ params, searchParams }: Pick<PageProps<"/r/[token]"
             <VStack gap={1.5}>
               {lineItems.map((item, index) => (
                 <HStack key={`${item.label}-${index}`} hAlign="between" gap={3}>
-                  <Text color="secondary">{item.label}</Text>
+                  <Text color="secondary">{lang === "ko" ? (KO_FEE_LABEL[item.label] ?? item.label) : item.label}</Text>
                   <Text hasTabularNumbers>{formatMoney(item.amountCents, request.quoteCurrency)}</Text>
                 </HStack>
               ))}
@@ -239,6 +270,61 @@ async function RequestView({ params, searchParams }: Pick<PageProps<"/r/[token]"
           </VStack>
         </Card>
       </div>
+
+      {planReady && venues.length > 0 && (
+        <Card padding={5}>
+          <VStack gap={4}>
+            <VStack gap={1}>
+              <Heading level={2}>{t.venues}</Heading>
+              <Text color="secondary">{t.venuesHint}</Text>
+            </VStack>
+            {venues.map((venue, index) => (
+              <VStack key={venue.name} gap={2}>
+                {index > 0 && <Divider />}
+                <Text type="label">
+                  {venue.name}
+                  {venue.nameEn && venue.nameEn !== venue.name ? ` · ${venue.nameEn}` : ""}
+                </Text>
+                {venue.address && <Text color="secondary">{venue.address}</Text>}
+                {(venue.price || venue.booking) && (
+                  <Text type="supporting" color="secondary">
+                    {[venue.price && `${t.venuePrice}: ${venue.price}`, venue.booking && `${t.venueBooking}: ${venue.booking}`].filter(Boolean).join(" / ")}
+                  </Text>
+                )}
+                <HStack gap={4} wrap="wrap">
+                  <Link href={venue.naverMap} target="_blank" rel="noopener noreferrer">Naver Map</Link>
+                  <Link href={venue.googleMap} target="_blank" rel="noopener noreferrer">Google Maps</Link>
+                  {venue.url && (
+                    <Link href={venue.url} target="_blank" rel="noopener noreferrer">
+                      {t.venueSite}
+                    </Link>
+                  )}
+                </HStack>
+              </VStack>
+            ))}
+          </VStack>
+        </Card>
+      )}
+
+      {open && planReady && (
+        <Card padding={5}>
+          <VStack gap={3}>
+            <Heading level={2}>{t.noteTitle}</Heading>
+            <Text color="secondary">{t.noteHint}</Text>
+            {notes.length > 0 && (
+              <VStack gap={1.5}>
+                <Text type="label">{t.noteSent}</Text>
+                {notes.map((note) => (
+                  <Text key={note.id} as="p" display="block" color="secondary">
+                    <span className="whitespace-pre-wrap break-words">{note.message.replace(/^고객 메시지: /, "")}</span>
+                  </Text>
+                ))}
+              </VStack>
+            )}
+            <CustomerNoteForm token={request.publicToken} label={t.noteTitle} send={t.noteSend} action={sendCustomerNote} />
+          </VStack>
+        </Card>
+      )}
 
       {delivered && (
         <Card padding={5}>

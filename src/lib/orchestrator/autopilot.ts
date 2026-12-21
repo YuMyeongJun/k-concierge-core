@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { agentSetupPrompt } from "@/lib/agent-kit";
 import { db } from "@/lib/db";
 import { AGENT_META, LANGUAGE_LABEL, formatMoney, parseJson, type AgentCode, type Language, type QuoteLineItem } from "@/lib/domain";
-import { automationEnabled, autopilotAutoSend, autopilotEnabled, autopilotModel, trackingUrl } from "@/lib/env";
+import { automationEnabled, autopilotAutoSend, autopilotEnabled, autopilotModel, pilotMode, trackingUrl } from "@/lib/env";
 import { dispatchApproved, reviewApprovals } from "./assistant";
 import { buildPlanDraft } from "./briefing";
 import { logEvent } from "./lifecycle";
@@ -192,10 +192,13 @@ async function writePlan(requestId: string): Promise<string | null> {
     "You write the free plan a K-Concierge customer receives before paying anything. K-Concierge is a concierge desk in Korea that makes Korean phone calls and bookings for foreign visitors.",
     "",
     "The plan is the customer's reason to trust the desk, so it must be useful on its own: the concrete options the research found, with the details that help them choose (name, area, why it fits, price range, how booking works), and a recommendation.",
-    "Then say what the desk will do if they go ahead, and what the desk fee is. Paying is optional and nothing has been booked or called yet; say so plainly.",
+    pilotMode()
+      ? "Then say what the desk will do if they go ahead. The desk is running a free pilot: there is no desk fee now, so do not ask for payment or state a fee as owed. Nothing has been booked or called yet; say so plainly. They go ahead by pressing the go-ahead button on their request page."
+      : "Then say what the desk will do if they go ahead, and what the desk fee is. Paying is optional and nothing has been booked or called yet; say so plainly.",
+    "If the desk needs something from the customer before booking (a phone number for the venue, allergies, a fallback time), list it in at most four short questions and say they can answer in the message box on their request page or by replying to the email.",
     "",
     "Use only facts present in the research. If the research found nothing usable for part of the request, say that the desk will confirm it by phone; never fill the gap with invented names, numbers, prices or availability.",
-    `Write in ${language}, as a plain-text message: short paragraphs and simple dash lists, no Markdown headings, bold or tables. Address the customer by first name, sign as "K-Concierge AI desk", and keep it under 350 words. Reply with the message only.`,
+    `Write in ${language}, as a plain-text message: short paragraphs and simple dash lists, no Markdown headings, bold or tables. Address the customer by first name, sign as "${request.language === "ko" ? "K-Concierge AI 데스크" : "K-Concierge AI desk"}", and keep it under 350 words. Reply with the message only.`,
   ].join("\n");
   const user = JSON.stringify(
     {

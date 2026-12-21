@@ -1,11 +1,23 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css"; // first: declares the cascade-layer order
 import { Providers } from "@/components/Providers";
+import { appUrl } from "@/lib/env";
+import { SEO } from "@/lib/seo";
+
+const naverVerification = process.env.NAVER_SITE_VERIFICATION?.trim();
 
 export const metadata: Metadata = {
-  title: { default: "K-Concierge AI: your personal Korean AI desk", template: "%s · K-Concierge AI" },
-  description:
-    "A concierge desk for visitors to Korea. Korean phone reservations, clinic and beauty bookings, business interpreters, shopping and urgent local help.",
+  metadataBase: new URL(appUrl()),
+  title: { default: SEO.en.title, template: "%s · K-Concierge AI" },
+  description: SEO.en.description,
+  applicationName: "K-Concierge AI",
+  openGraph: { siteName: "K-Concierge AI", type: "website", title: SEO.en.title, description: SEO.en.description },
+  twitter: { card: "summary_large_image", title: SEO.en.title, description: SEO.en.description },
+  // Search Console and Naver Search Advisor each hand out a code to prove the site is yours.
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION?.trim() ? { google: process.env.GOOGLE_SITE_VERIFICATION.trim() } : {}),
+    ...(naverVerification ? { other: { "naver-site-verification": naverVerification } } : {}),
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "K-Concierge", statusBarStyle: "default" },
 };

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { formatMoney, parseJson, type QuoteLineItem, type RequestStatus } from "@/lib/domain";
 import { goAheadMessage } from "@/lib/customer-messages";
 import { appUrl, paymentMode, pilotMode, stripeSecretKey, trackingUrl } from "@/lib/env";
-import { notifyCustomer } from "@/lib/notify";
+import { alertOperator, notifyCustomer } from "@/lib/notify";
 import { logEvent } from "@/lib/orchestrator/lifecycle";
 import { canMoveRequest } from "@/lib/orchestrator/state-machine";
 
@@ -168,6 +168,7 @@ export async function markPaymentPaid(
         ? `고객이 진행을 요청했습니다 (시범 운영 무료, 정가 ${formatMoney(payment.amountCents, payment.currency)}).`
         : `결제 ${formatMoney(payment.amountCents, payment.currency)} 확인 (${payment.provider === "MOCK" ? "모의 결제" : "Stripe"}).`,
   });
+  await alertOperator(`[K-Concierge] ${request.code}: 고객이 진행을 요청했습니다. 예약을 실행해 주세요.`);
   await notifyCustomer(
     request.id,
     "PAYMENT",

@@ -1,5 +1,6 @@
 import { ArrowRight, Briefcase, ChevronDown, LifeBuoy, ShoppingBag, Stethoscope, UtensilsCrossed } from "lucide-react";
-import { pilotMode } from "@/lib/env";
+import { appUrl, pilotMode } from "@/lib/env";
+import { SEO } from "@/lib/seo";
 import Link from "next/link";
 import { DarkTheme } from "@/components/Providers";
 import type { Locale } from "@/lib/i18n";
@@ -20,8 +21,27 @@ export function Landing({ locale }: { locale: Locale }) {
   const t = siteCopy[locale];
   const planHref = (index: number) => `${t.nav.request}${index === 2 ? "?plan=VIP_WEEKLY" : ""}`;
 
+  const faqItems = pilotMode() ? t.pilot.faq : t.faq.items;
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Service",
+        name: "K-Concierge AI",
+        serviceType: "Restaurant reservation concierge",
+        areaServed: { "@type": "Country", name: "South Korea" },
+        url: appUrl() + (locale === "ko" ? "/ko" : "/"),
+        description: SEO[locale === "ko" ? "ko" : "en"].description,
+        availableLanguage: ["en", "ko", "ja", "zh"],
+      },
+      { "@type": "FAQPage", mainEntity: faqItems.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
+    ],
+  };
+
   return (
     <div className="mk" lang={locale}>
+      {/* Structured data: tells search engines what the service is and repeats the questions answered on this page. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
       <header className="mk-nav">
         <div className="mk-nav__inner">
           <Link href={t.nav.home} className="mk-logo">
@@ -166,7 +186,7 @@ export function Landing({ locale }: { locale: Locale }) {
             <h2 className="mk-h2">{t.faq.title}</h2>
           </Reveal>
           <div className="mk-faq__list">
-            {t.faq.items.map((item, index) => (
+            {faqItems.map((item, index) => (
               <Reveal key={item.q} delay={index * 60}>
                 <details className="mk-qa">
                   <summary>

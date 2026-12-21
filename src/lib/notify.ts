@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/env";
 import "server-only";
 import { db } from "@/lib/db";
 import type { NotificationKind } from "@/lib/domain";
@@ -42,6 +43,8 @@ async function deliver(notification: {
         body: JSON.stringify({
           from,
           to: [notification.recipient],
+          // The sending address has no inbox; a customer's reply must reach a person.
+          ...(replyTo() ? { reply_to: replyTo() } : {}),
           subject: notification.subject ?? `K-Concierge · ${notification.requestCode}`,
           text: notification.body,
         }),
@@ -133,7 +136,29 @@ export async function retryNotification(notificationId: string): Promise<void> {
 }
 
 /** Pings the operator (Slack-compatible incoming webhook). Silent when not configured. */
+/** Where a customer's reply to a desk email goes. */
+function replyTo(): string | null {
+  return process.env.NOTIFY_REPLY_TO?.trim() || process.env.NEXT_PUBLIC_PRIVACY_CONTACT?.trim() || null;
+}
+
+/** Tells the operator something needs them: by chat webhook, by email (OPERATOR_EMAIL), or both. */
 export async function alertOperator(text: string): Promise<void> {
+  const email = process.env.OPERATOR_EMAIL?.trim();
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.NOTIFY_FROM_EMAIL?.trim();
+  if (email && resendKey && from) {
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to: [email], subject: text.slice(0, 120), text: `${text}\n\n${appUrl()}/admin` }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) console.error(`[notify] operator email failed: Resend responded ${response.status}`);
+    } catch (error) {
+      console.error("[notify] operator email failed", error);
+    }
+  }
   const url = process.env.OPERATOR_WEBHOOK_URL?.trim();
   if (!url) return;
   try {

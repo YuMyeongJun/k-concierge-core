@@ -3,7 +3,7 @@ import type { Locale } from "@/lib/i18n";
 /** Copy for the marketing site. Kept apart from the request app's dictionary. */
 export type SiteCopy = {
   nav: { services: string; how: string; pricing: string; faq: string; cta: string; otherLocale: string; otherLocaleHref: string; mode: string; home: string; request: string };
-  pilot: { heroLead: string; pricingNote: string };
+  pilot: { heroLead: string; pricingNote: string; faq: { q: string; a: string }[] };
   hero: { title: [string, string]; lead: string; primary: string; secondary: string; scroll: string; chips: string[] };
   demo: {
     title: string; lead: string; points: { title: string; body: string }[];
@@ -29,6 +29,14 @@ const en: SiteCopy = {
   pilot: {
     heroLead: "Tell us what you want to eat. We find the place and make the Korean phone call. Free during our pilot, restaurants only.",
     pricingNote: "Free pilot: every fee below is waived for now, and we take restaurant requests only.",
+    faq: [
+      { q: "What can I ask for right now?", a: "Restaurant recommendations and reservations in Korea. During the pilot we do not take clinic, shopping or other requests." },
+      { q: "How much does it cost?", a: "Nothing during the pilot. The research, the plan and the booking call are free. You pay the restaurant directly for what you order." },
+      { q: "Which languages can I write in?", a: "English, Japanese, Chinese or Korean. The desk works with venues in Korean." },
+      { q: "Who makes the reservation?", a: "A person at our desk. AI does the research and writes your plan; the call or the online booking is made by a person." },
+      { q: "How do I hear back?", a: "By email, and on a private link that shows the status of your request." },
+      { q: "Can you guarantee a table?", a: "No. Popular places fill up. We tell you what the venue said and offer the next best option if your first choice is full." },
+    ],
   },
   hero: {
     title: ["Your personal", "Korean AI desk"],
@@ -142,6 +150,14 @@ const ko: SiteCopy = {
   pilot: {
     heroLead: "조건만 알려 주세요. 맞는 식당을 찾아 비교하고, 원하시면 전화 예약까지 대신합니다. 시범 운영 기간에는 무료이며 식당 요청만 받습니다.",
     pricingNote: "시범 운영 중: 아래 수수료는 지금 모두 면제이며, 식당 요청만 받습니다.",
+    faq: [
+      { q: "지금 무엇을 요청할 수 있나요?", a: "한국 내 식당 추천과 예약입니다. 시범 기간에는 병원, 쇼핑 등 다른 요청은 받지 않습니다." },
+      { q: "비용이 얼마인가요?", a: "시범 기간에는 무료입니다. 조사, 플랜, 예약 전화 모두 비용이 없습니다. 식당에서 드신 비용만 현장에서 직접 내시면 됩니다." },
+      { q: "어떤 언어로 요청할 수 있나요?", a: "영어, 일본어, 중국어, 한국어로 적으시면 됩니다. 식당과는 한국어로 연락합니다." },
+      { q: "예약은 누가 하나요?", a: "데스크의 사람이 합니다. AI는 조사와 플랜 작성을 맡고, 전화나 온라인 예약은 사람이 직접 진행합니다." },
+      { q: "안내는 어떻게 받나요?", a: "이메일과, 진행 상황을 볼 수 있는 전용 링크로 안내합니다." },
+      { q: "예약이 꼭 되나요?", a: "보장하지는 않습니다. 인기 있는 곳은 자리가 없을 수 있습니다. 식당의 답을 그대로 전해 드리고, 1순위가 안 되면 다음 후보를 제안합니다." },
+    ],
   },
   hero: {
     title: ["나만의", "한국 AI 데스크"],
