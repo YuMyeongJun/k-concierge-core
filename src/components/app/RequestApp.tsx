@@ -134,7 +134,7 @@ function RequestForm({ locale, t, initialPlan, pilot = false }: Props) {
   const s = STEP_COPY[locale];
   const [form, setForm] = useState<FormState>({
     message: "", language: locale === "ko" ? "ko" : "en", category: "", serviceDate: "", serviceTime: "", partySize: "", budgetAmount: "",
-    budgetCurrency: locale === "ko" ? "KRW" : "USD", location: "", plan: initialPlan, customerName: "", contactChannel: "WHATSAPP", contactHandle: "", privacyConsent: false, website: "",
+    budgetCurrency: locale === "ko" ? "KRW" : "USD", location: "", plan: initialPlan, customerName: "", contactChannel: pilot ? "EMAIL" : "WHATSAPP", contactHandle: "", privacyConsent: false, website: "",
   });
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -147,7 +147,7 @@ function RequestForm({ locale, t, initialPlan, pilot = false }: Props) {
       const saved = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? "null") as { form?: Partial<FormState>; step?: number } | null;
       if (saved?.form) {
         /* eslint-disable react-hooks/set-state-in-effect -- restoring a draft from the browser can only happen after mount */
-        setForm((current) => ({ ...current, ...saved.form, privacyConsent: false, website: "" }));
+        setForm((current) => ({ ...current, ...saved.form, ...(pilot ? { contactChannel: "EMAIL" as const } : {}), privacyConsent: false, website: "" }));
         if (typeof saved.step === "number" && saved.step >= 0 && saved.step <= 2) setStep(saved.step);
       }
     } catch {
@@ -155,7 +155,7 @@ function RequestForm({ locale, t, initialPlan, pilot = false }: Props) {
     }
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
+  }, [pilot]);
 
   useEffect(() => {
     if (!restored) return;
@@ -415,12 +415,12 @@ function RequestForm({ locale, t, initialPlan, pilot = false }: Props) {
                 status={status("customerName")}
               />
               <VStack gap={1.5}>
-                <Text type="label">{t.fields.channel}</Text>
-                <SegmentedControl label={t.fields.channel} value={form.contactChannel} onChange={(value) => set("contactChannel", value as ContactChannel)} layout="fill">
+                {!pilot && <Text type="label">{t.fields.channel}</Text>}
+                {!pilot && <SegmentedControl label={t.fields.channel} value={form.contactChannel} onChange={(value) => set("contactChannel", value as ContactChannel)} layout="fill">
                   {CONTACT_CHANNELS.map((channel) => (
                     <SegmentedControlItem key={channel} value={channel} label={CONTACT_LABEL[channel]} />
                   ))}
-                </SegmentedControl>
+                </SegmentedControl>}
               </VStack>
               <TextInput
                 label={t.fields.handle[form.contactChannel]}

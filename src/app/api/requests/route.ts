@@ -50,6 +50,12 @@ export async function POST(request: Request) {
         { pilot: "scope" },
       );
     }
+    // Email is the only channel the desk can answer automatically.
+    if (parsed.data.contactChannel !== "EMAIL") {
+      return errorJson(422, "Please check the highlighted fields", {
+        fieldErrors: { contactHandle: korean ? "시범 기간에는 이메일로만 안내를 보냅니다. 이메일 주소를 입력해 주세요." : "During the pilot we can only reply by email. Please give an email address." },
+      });
+    }
     const need = korean
       ? { serviceDate: "날짜를 골라 주세요.", serviceTime: "시간을 골라 주세요.", partySize: "인원을 알려 주세요." }
       : { serviceDate: "Choose the day.", serviceTime: "Choose the time.", partySize: "Tell us how many people." };

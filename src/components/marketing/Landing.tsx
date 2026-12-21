@@ -189,7 +189,17 @@ export function Landing({ locale }: { locale: Locale }) {
             <span>{t.cta.title[0]}</span>
             <span>{t.cta.title[1]}</span>
           </h2>
-          <QuickRequest locale={locale} copy={t.quick} fullHref={t.nav.request} />
+          {pilotMode() ? (
+            // The pilot needs a day, a time and a head count, which the full form asks for.
+            <div className="mk-hero__actions">
+              <Link href={t.nav.request} className="mk-btn mk-btn--solid">
+                {t.hero.primary}
+                <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+            </div>
+          ) : (
+            <QuickRequest locale={locale} copy={t.quick} fullHref={t.nav.request} />
+          )}
           <p className="mk-end__install">{t.footer.install}</p>
         </Reveal>
         <div className="mk-end__bar">
