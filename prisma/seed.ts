@@ -1,8 +1,9 @@
 /**
- * Seeds five demo requests, all variations of one scenario: a foreign visitor
- * asks for a phone reservation at a Gangnam fine-dining restaurant and a
- * business interpreter. Each request is parked at a different point of the
- * pipeline so every state of the control tower has something to show.
+ * Seeds nine demo requests. The first five are variations of one scenario (a
+ * phone reservation at a Gangnam fine-dining restaurant plus a business
+ * interpreter), each parked at a different point of the pipeline so every state
+ * of the control tower has something to show. The last four are fresh requests
+ * from the other service lines: clinic, shopping by DM, an emergency, a VIP stay.
  *
  * The seed drives the real intake, webhook, payment and approval functions, so
  * it also serves as an end-to-end check of the orchestration engine.
@@ -402,8 +403,64 @@ async function main() {
   );
   await must("send briefing", ops.sendBriefing(five.id));
 
+  // 6–9. New requests from the other service lines, so every routing path has a live example:
+  // clinic booking, shopping by Instagram DM, an urgent call, and a VIP stay with transport and a hotel.
+  await createRequest({
+    plan: "PAY_PER_TASK",
+    customerName: "Olivia Bennett",
+    contactChannel: "EMAIL",
+    contactHandle: "olivia.bennett@example.com",
+    language: "en",
+    message:
+      "I'm in Seoul on a business trip until next week. Please book a dermatology clinic in Gangnam for a laser toning consultation, with English-speaking staff if possible. Weekday afternoons work best.",
+    serviceDate: kstDay(5),
+    partySize: 1,
+    budgetAmount: 300,
+    budgetCurrency: "USD",
+    location: "Gangnam, Seoul",
+  });
+  await createRequest(
+    {
+      plan: "PAY_PER_TASK",
+      customerName: "Mei Lin",
+      contactChannel: "INSTAGRAM",
+      contactHandle: "@mei.lin.example",
+      language: "zh",
+      message: "可以帮我代购 Olive Young 的面膜和防晒霜吗？请在周五之前快递到我在明洞的酒店。",
+      location: "Myeongdong, Seoul",
+      budgetAmount: 200000,
+      budgetCurrency: "KRW",
+    },
+    { source: "INSTAGRAM_DM" },
+  );
+  await createRequest({
+    plan: "PAY_PER_TASK",
+    customerName: "Lucas Meyer",
+    contactChannel: "WHATSAPP",
+    contactHandle: "+49 151 5550 0199",
+    language: "en",
+    message:
+      "Urgent: I lost my wallet in a taxi from Incheon Airport about an hour ago. I paid by card and have the receipt. Can you call the taxi company and the lost and found for me?",
+    location: "Hongdae, Seoul",
+  });
+  await createRequest({
+    plan: "VIP_WEEKLY",
+    customerName: "Hannah Schmidt",
+    contactChannel: "EMAIL",
+    contactHandle: "hannah.schmidt@example.com",
+    language: "en",
+    message:
+      "I'm visiting Korea for a week for a trade show at COEX. I need KTX tickets from Seoul to Busan and back, a hotel near Haeundae for two nights, and a hair salon appointment in Seoul before the show.",
+    serviceDate: kstDay(14),
+    serviceDateEnd: kstDay(21),
+    partySize: 2,
+    budgetAmount: 2500,
+    budgetCurrency: "EUR",
+    location: "Seoul and Busan",
+  });
+
   const rows = await db.request.findMany({ orderBy: { createdAt: "asc" }, select: { code: true, status: true, customerName: true } });
-  console.log("Seeded 5 demo requests:");
+  console.log(`Seeded ${rows.length} demo requests:`);
   for (const row of rows) console.log(`  ${row.code}  ${row.status.padEnd(12)} ${row.customerName}`);
   void one;
 }

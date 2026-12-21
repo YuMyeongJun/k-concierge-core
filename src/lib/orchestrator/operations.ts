@@ -41,7 +41,7 @@ async function loadTask(taskId: string) {
  * a purchase) to its agent. Refuses while the customer has not paid unless the
  * operator explicitly overrides.
  */
-export async function approveAndDispatch(taskId: string, options: { overrideUnpaid?: boolean } = {}): Promise<OpResult> {
+export async function approveAndDispatch(taskId: string, options: { overrideUnpaid?: boolean; actor?: string; note?: string } = {}): Promise<OpResult> {
   const task = await loadTask(taskId);
   if (!task) return fail("티켓을 찾을 수 없습니다");
   if (task.status !== "NEEDS_APPROVAL") return fail("승인 대기 중인 티켓이 아닙니다");
@@ -53,7 +53,7 @@ export async function approveAndDispatch(taskId: string, options: { overrideUnpa
   const now = new Date();
   const updated = await db.agentTask.updateMany({
     where: { id: taskId, status: "NEEDS_APPROVAL" },
-    data: { status: "DISPATCHED", approvedAt: now, dispatchedAt: now },
+    data: { status: "DISPATCHED", approvedAt: now, dispatchedAt: now, needsOperator: null },
   });
   if (updated.count === 0) return fail("이미 처리된 티켓입니다");
 
@@ -62,15 +62,15 @@ export async function approveAndDispatch(taskId: string, options: { overrideUnpa
     requestId: task.requestId,
     taskId,
     type: "TASK_APPROVED",
-    actor: "OPERATOR",
-    message: `${AGENT_META[task.agent as AgentCode].nameKo} 승인 및 실행 지시: ${taskTitleKo(task.title)}${unpaidOverride ? " (결제 전, 운영자 판단으로 진행)" : ""}.`,
+    actor: options.actor ?? "OPERATOR",
+    message: `${AGENT_META[task.agent as AgentCode].nameKo} 승인 및 실행 지시: ${taskTitleKo(task.title)}${unpaidOverride ? " (결제 전, 운영자 판단으로 진행)" : ""}.${options.note ? ` ${options.note}` : ""}`,
   });
   await syncRequestStatus(task.requestId);
   return { ok: true, message: "승인했습니다. 프롬프트를 복사해 에이전트에 전달하세요." };
 }
 
 /** Marks a non-sensitive ticket as handed to its agent. */
-export async function markDispatched(taskId: string): Promise<OpResult> {
+export async function markDispatched(taskId: string, options: { actor?: string } = {}): Promise<OpResult> {
   const task = await loadTask(taskId);
   if (!task) return fail("티켓을 찾을 수 없습니다");
   const from = task.status as TaskStatus;
@@ -86,7 +86,7 @@ export async function markDispatched(taskId: string): Promise<OpResult> {
     requestId: task.requestId,
     taskId,
     type: "TASK_DISPATCHED",
-    actor: "OPERATOR",
+    actor: options.actor ?? "OPERATOR",
     message: `${AGENT_META[task.agent as AgentCode].nameKo}에게 지시 완료: ${taskTitleKo(task.title)}.`,
   });
   await syncRequestStatus(task.requestId);
@@ -169,7 +169,7 @@ function unwrapJson(raw: string): string {
  * Records an agent's reply that the operator pasted in by hand. Accepts the
  * agent's JSON object, or plain text, which is stored as a completed result.
  */
-export async function submitManualResult(taskId: string, raw: string): Promise<OpResult> {
+export async function submitManualResult(taskId: string, raw: string, options: { actor?: string } = {}): Promise<OpResult> {
   const task = await loadTask(taskId);
   if (!task) return fail("티켓을 찾을 수 없습니다");
   const text = raw.trim();
@@ -201,7 +201,7 @@ export async function submitManualResult(taskId: string, raw: string): Promise<O
   }
   if (parsed.data.status === "IN_PROGRESS") return fail("완료된 결과(DONE, NEEDS_INPUT, FAILED)를 붙여넣으세요");
 
-  const outcome = await ingestAgentResult(parsed.data, { actor: "OPERATOR" });
+  const outcome = await ingestAgentResult(parsed.data, { actor: options.actor ?? "OPERATOR" });
   if (!outcome.ok) return fail(outcome.error);
   return { ok: true, message: "결과를 기록했습니다." };
 }
@@ -233,7 +233,7 @@ export async function setQuote(requestId: string, lineItems: QuoteLineItem[]): P
 }
 
 /** Sends the current quote to the customer with the payment link. */
-export async function sendQuote(requestId: string): Promise<OpResult> {
+export async function sendQuote(requestId: string, options: { actor?: string } = {}): Promise<OpResult> {
   const request = await db.request.findUnique({ where: { id: requestId } });
   if (!request) return fail("요청을 찾을 수 없습니다");
   if (request.paymentStatus === "PAID") return fail("이미 결제된 요청입니다");
@@ -270,7 +270,7 @@ export async function sendQuote(requestId: string): Promise<OpResult> {
   await logEvent({
     requestId,
     type: "QUOTE_SENT",
-    actor: "OPERATOR",
+    actor: options.actor ?? "OPERATOR",
     message: `무료 플랜과 견적 ${formatMoney(request.quoteAmountCents, request.quoteCurrency)}을(를) 고객에게 발송했습니다.`,
   });
   return { ok: true, message: "플랜과 견적을 발송했습니다." };
@@ -351,7 +351,7 @@ export async function regenerateBriefing(requestId: string): Promise<OpResult> {
 }
 
 /** Sends the briefing to the customer and marks the request delivered. */
-export async function sendBriefing(requestId: string): Promise<OpResult> {
+export async function sendBriefing(requestId: string, options: { actor?: string } = {}): Promise<OpResult> {
   const request = await db.request.findUnique({ where: { id: requestId } });
   if (!request) return fail("요청을 찾을 수 없습니다");
   if (request.briefingStatus === "SENT") return fail("브리핑이 이미 발송되었습니다");
@@ -370,7 +370,7 @@ export async function sendBriefing(requestId: string): Promise<OpResult> {
   await logEvent({
     requestId,
     type: "BRIEFING_SENT",
-    actor: "OPERATOR",
+    actor: options.actor ?? "OPERATOR",
     message: "최종 브리핑을 고객에게 발송했습니다. 요청 완료.",
   });
   return { ok: true, message: "브리핑을 발송했습니다." };

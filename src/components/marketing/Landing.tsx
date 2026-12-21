@@ -2,11 +2,13 @@ import { ArrowRight, Briefcase, ChevronDown, LifeBuoy, ShoppingBag, Stethoscope,
 import Link from "next/link";
 import { DarkTheme } from "@/components/Providers";
 import type { Locale } from "@/lib/i18n";
+import { privacyCopy } from "@/lib/privacy-copy";
 import { siteCopy } from "@/lib/site-copy";
 import { AgentFlow } from "./AgentFlow";
 import { HeroScene } from "./HeroScene";
 import "./marketing.css";
 import { PhoneDemo } from "./PhoneDemo";
+import { QuickRequest } from "./QuickRequest";
 import { Reveal } from "./Reveal";
 import { ModeButton } from "./SiteControls";
 
@@ -186,10 +188,7 @@ export function Landing({ locale }: { locale: Locale }) {
             <span>{t.cta.title[0]}</span>
             <span>{t.cta.title[1]}</span>
           </h2>
-          <Link href={t.nav.request} className="mk-btn mk-btn--solid">
-            {t.cta.button}
-            <ArrowRight size={18} aria-hidden="true" />
-          </Link>
+          <QuickRequest locale={locale} copy={t.quick} fullHref={t.nav.request} />
           <p className="mk-end__install">{t.footer.install}</p>
         </Reveal>
         <div className="mk-end__bar">
@@ -198,6 +197,7 @@ export function Landing({ locale }: { locale: Locale }) {
             <a href="#services">{t.nav.services}</a>
             <a href="#pricing">{t.nav.pricing}</a>
             <a href="#faq">{t.nav.faq}</a>
+            <Link href={privacyCopy[locale].href}>{privacyCopy[locale].title}</Link>
             <Link href="/admin">{t.footer.operator}</Link>
           </nav>
         </div>

@@ -29,6 +29,8 @@ export const requestInputSchema = z
     budgetCurrency: z.preprocess(blankToNull, z.enum(CURRENCIES).nullish()),
     location: z.preprocess(blankToNull, z.string().trim().max(120).nullish()),
     plan: z.enum(PLANS).default("PAY_PER_TASK"),
+    /** The customer ticked the privacy consent box. Required on the public forms (see `webRequestSchema`). */
+    privacyConsent: z.boolean().optional(),
     /** Honeypot. Real visitors never see or fill this field. */
     website: z.string().max(200).optional(),
   })
@@ -56,6 +58,17 @@ export const requestInputSchema = z
   });
 
 export type RequestInput = z.infer<typeof requestInputSchema>;
+
+/**
+ * What the public web forms and `POST /api/requests` accept: the same request,
+ * plus the customer's consent to the privacy notice. Requests created by the
+ * operator, the seed, or the DM webhook use `requestInputSchema`, where consent
+ * is gathered in the conversation instead.
+ */
+export const webRequestSchema = requestInputSchema.refine((value) => value.privacyConsent === true, {
+  path: ["privacyConsent"],
+  message: "Please agree to the privacy notice to send your request.",
+});
 
 export const agentWebhookSchema = z.object({
   taskId: z.string().min(1).max(64),

@@ -4,9 +4,11 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -39,7 +41,8 @@ import type { Dictionary, Locale } from "@/lib/i18n";
 import { classifyRequest } from "@/lib/orchestrator/classifier";
 import { planTasks } from "@/lib/orchestrator/planner";
 import { buildQuote } from "@/lib/orchestrator/pricing";
-import { fieldErrors, requestInputSchema } from "@/lib/validation";
+import { privacyCopy } from "@/lib/privacy-copy";
+import { fieldErrors, webRequestSchema } from "@/lib/validation";
 
 type Copy = Dictionary["request"];
 
@@ -57,6 +60,7 @@ type FormState = {
   customerName: string;
   contactChannel: ContactChannel;
   contactHandle: string;
+  privacyConsent: boolean;
   /** Honeypot. People never see or fill it. */
   website: string;
 };
@@ -65,7 +69,7 @@ type FormState = {
 const STEP_FIELDS: (keyof FormState)[][] = [
   ["message", "language", "category"],
   ["serviceDate", "serviceTime", "partySize", "budgetAmount", "budgetCurrency", "location", "plan"],
-  ["customerName", "contactChannel", "contactHandle"],
+  ["customerName", "contactChannel", "contactHandle", "privacyConsent"],
 ];
 
 const STEP_COPY: Record<Locale, { steps: string[]; titles: string[]; hints: string[]; next: string; back: string; today: string }> = {
@@ -98,7 +102,7 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
   const s = STEP_COPY[locale];
   const [form, setForm] = useState<FormState>({
     message: "", language: "en", category: "", serviceDate: "", serviceTime: "", partySize: "", budgetAmount: "",
-    budgetCurrency: "USD", location: "", plan: initialPlan, customerName: "", contactChannel: "WHATSAPP", contactHandle: "", website: "",
+    budgetCurrency: "USD", location: "", plan: initialPlan, customerName: "", contactChannel: "WHATSAPP", contactHandle: "", privacyConsent: false, website: "",
   });
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -139,12 +143,16 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
     };
   }, [form.message, form.category, form.serviceDate, form.serviceTime, form.plan, form.contactChannel]);
 
-  const localize = (fields: Record<string, string>) =>
-    locale === "en" ? fields : Object.fromEntries(Object.entries(fields).map(([key, message]) => [key, t.errors.fields[key] ?? message]));
+  const privacy = privacyCopy[locale];
+  const localize = (fields: Record<string, string>) => {
+    const out = locale === "en" ? { ...fields } : Object.fromEntries(Object.entries(fields).map(([key, message]) => [key, t.errors.fields[key] ?? message]));
+    if (out.privacyConsent) out.privacyConsent = privacy.consentRequired;
+    return out;
+  };
 
   /** Validates the whole form and returns the errors that belong to steps up to `through`. */
   function check(through: number): Record<string, string> {
-    const parsed = requestInputSchema.safeParse(form);
+    const parsed = webRequestSchema.safeParse(form);
     if (parsed.success) return {};
     const all = localize(fieldErrors(parsed.error));
     const allowed = new Set(STEP_FIELDS.slice(0, through + 1).flat() as string[]);
@@ -354,6 +362,17 @@ export function RequestApp({ locale, t, initialPlan }: { locale: Locale; t: Copy
                 isRequired
                 status={status("contactHandle")}
               />
+              <VStack gap={1}>
+                <CheckboxInput
+                  label={privacy.consentLabel}
+                  description={privacy.consentHint}
+                  value={form.privacyConsent}
+                  onChange={(checked) => set("privacyConsent", checked)}
+                  isRequired
+                  status={status("privacyConsent")}
+                />
+                <Link href={privacy.href} target="_blank">{privacy.consentLink}</Link>
+              </VStack>
               <input
                 type="text"
                 name="website"

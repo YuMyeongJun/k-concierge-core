@@ -73,15 +73,32 @@ describe("planner", () => {
     expect(pickle.every((task) => !task.requiresPayment)).toBe(true);
   });
 
+  it("does not book transport for an emergency that merely mentions a taxi", () => {
+    const tasks = planTasks({ ...basePlan, categories: ["EMERGENCY"], signals: ["transport"], urgency: "URGENT" });
+    expect(tasks.filter((task) => task.agent === "PICKLE").map((task) => task.type)).toEqual(["urgent_call"]);
+  });
+
   it("opens and closes with Duet", () => {
     const duet = planTasks(basePlan).filter((task) => task.agent === "DUET").map((task) => task.type);
     expect(duet).toEqual(["intake_quote", "final_qa_briefing"]);
   });
 
-  it("adds a DM follow-up for Instagram customers and skips Dots with no date and no pass", () => {
-    const tasks = planTasks({ ...basePlan, contactChannel: "INSTAGRAM", hasServiceDate: false });
+  it("adds a DM follow-up for Instagram customers and skips Dots when there is nothing to watch", () => {
+    const tasks = planTasks({ ...basePlan, categories: ["GENERAL"], contactChannel: "INSTAGRAM", hasServiceDate: false });
     expect(tasks.some((task) => task.agent === "MUSE" && task.type === "dm_followup")).toBe(true);
     expect(tasks.some((task) => task.agent === "DOTS")).toBe(false);
+  });
+
+  it("has Dots watch a booking even when the customer gave no date", () => {
+    const tasks = planTasks({ ...basePlan, categories: ["MEDICAL_BEAUTY"], hasServiceDate: false });
+    expect(tasks.some((task) => task.agent === "DOTS" && task.type === "stay_monitor")).toBe(true);
+  });
+
+  it("does not read a business trip as a request for an interpreter", () => {
+    const result = classifyRequest({
+      message: "I am in Seoul on a business trip. Please book a dermatology clinic in Gangnam for a laser consultation.",
+    });
+    expect(result.categories).toEqual(["MEDICAL_BEAUTY"]);
   });
 });
 
@@ -169,6 +186,31 @@ describe("agent prompts", () => {
     const prompt = buildAgentPrompt({ request, task: grok, siblings: tasks, trackingUrl: "https://example.com/r/x", now: NOW });
     expect(prompt).not.toContain("+1 415 555 0100");
     expect(prompt).not.toContain("James Carter");
+  });
+
+  it("gives each Pickle ticket the venue from its own research track", () => {
+    const researched = tasks.map((task) =>
+      task.agent === "GROK"
+        ? {
+            ...task,
+            status: "DONE",
+            resultSummary: "Options found.",
+            result: JSON.stringify({
+              tracks: [
+                { id: "dining", findings: [{ name: "Sample Restaurant", phone: "02-000-0001" }] },
+                { id: "business", findings: [{ name: "Sample Interpreters", phone: "02-000-0002" }] },
+              ],
+            }),
+          }
+        : task,
+    );
+    const targetOf = (category: string) => {
+      const task = researched.find((candidate) => candidate.agent === "PICKLE" && candidate.params.includes(`"category":"${category}"`))!;
+      const input = buildAgentInput({ request, task, siblings: researched, trackingUrl: "https://example.com/r/x", now: NOW });
+      return (input.params as { target: { name: string | null } }).target.name;
+    };
+    expect(targetOf("DINING")).toBe("Sample Restaurant");
+    expect(targetOf("BUSINESS")).toBe("Sample Interpreters");
   });
 
   it("tells Pickle not to act before approval, and never leaks the webhook secret", () => {

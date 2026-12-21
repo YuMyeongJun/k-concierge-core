@@ -356,6 +356,27 @@
                             "MEDIUM",
                             "LOW"
                           ]
+                        },
+                        "rating": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "Average rating on the source's own scale, if you saw one."
+                        },
+                        "reviewCount": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "How many reviews the rating is based on. A high rating with few reviews marks a place most visitors have not found."
+                        },
+                        "ratingSource": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Where the rating came from, e.g. Naver Place, Kakao Map, Google Maps."
                         }
                       },
                       "required": [

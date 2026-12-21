@@ -118,7 +118,7 @@ function customerBlock(agent: AgentCode, request: PromptRequest) {
 }
 
 function koreanDate(date: Date | null, withTime: boolean): string {
-  if (!date) return "(날짜 미정)";
+  if (!date) return "[요청문에 적힌 날짜·시간]";
   return new Intl.DateTimeFormat("ko-KR", {
     timeZone: KST,
     month: "long",
@@ -130,7 +130,7 @@ function koreanDate(date: Date | null, withTime: boolean): string {
 
 function callScript(request: PromptRequest, taskType: string, category: Category): string {
   const when = koreanDate(request.serviceDate, request.serviceHasTime);
-  const party = request.partySize ? `${request.partySize}명` : "(인원 미정)";
+  const party = request.partySize ? `${request.partySize}명` : "[요청문에 적힌 인원]";
   const opening = "안녕하세요, 외국인 고객을 대신해 연락드리는 컨시어지 서비스 K-Concierge입니다.";
   const name = request.customerName.toUpperCase();
 
@@ -154,15 +154,33 @@ function callScript(request: PromptRequest, taskType: string, category: Category
 
 type GrokFinding = { name?: string; phone?: string | null; url?: string | null };
 
-/** Pickle's default target is Grok's first pick, unless the operator set one by hand. */
+/** The research track whose findings a Pickle ticket acts on. Ids are set in planner.ts. */
+const TRACK_FOR_CATEGORY: Record<Category, string> = {
+  DINING: "dining",
+  MEDICAL_BEAUTY: "clinic-beauty",
+  BUSINESS: "business",
+  SHOPPING: "price-compare",
+  EMERGENCY: "urgent",
+  GENERAL: "general",
+};
+
+/**
+ * Pickle's default target is Grok's first pick on the track for this ticket,
+ * unless the operator set one by hand. A request for a dinner and a clinic has
+ * two Pickle tickets, and each must get its own venue, never simply the first
+ * finding in the report.
+ */
 function pickleTarget(ctx: PromptContext, params: Record<string, unknown>) {
   const manual = params.target as { name?: string | null; phone?: string | null; url?: string | null } | undefined;
   if (manual && (manual.name || manual.phone || manual.url)) {
     return { name: manual.name ?? null, phone: manual.phone ?? null, url: manual.url ?? null };
   }
   const grok = ctx.siblings.find((sibling) => sibling.agent === "GROK" && sibling.status === "DONE" && sibling.result);
-  const tracks = parseJson<{ tracks?: { findings?: GrokFinding[] }[] } | null>(grok?.result, null)?.tracks ?? [];
-  const first = tracks.flatMap((track) => track.findings ?? [])[0];
+  const tracks = parseJson<{ tracks?: { id?: string; findings?: GrokFinding[] }[] } | null>(grok?.result, null)?.tracks ?? [];
+  const wanted = ctx.task.type === "web_booking" ? "transport" : TRACK_FOR_CATEGORY[(params.category as Category | undefined) ?? "GENERAL"];
+  // With a single track there is nothing to confuse; otherwise only the matching track counts.
+  const track = tracks.find((candidate) => candidate.id === wanted) ?? (tracks.length === 1 ? tracks[0] : undefined);
+  const first = track?.findings?.[0];
   return { name: first?.name ?? null, phone: first?.phone ?? null, url: first?.url ?? null };
 }
 
@@ -312,7 +330,11 @@ function constraints(ctx: PromptContext): string[] {
   if (request.serviceDate && !request.serviceHasTime) {
     list.push("The customer gave a date but no time of day; treat the time as open.");
   }
-  if (!request.serviceDate) list.push("No date was given; do not assume one.");
+  if (!request.serviceDate) {
+    list.push(
+      "The date field was left empty. If request.originalMessage states a date or time, use exactly that; if it states none, do not assume one and ask through needsOperator.",
+    );
+  }
   if (request.budgetAmount != null && request.budgetCurrency) {
     list.push(`Stay within the customer's budget of ${request.budgetAmount} ${request.budgetCurrency}.`);
   }
@@ -372,7 +394,7 @@ export function buildAgentPrompt(ctx: PromptContext): string {
       "```",
       "",
       "## 답변 형식",
-      `${schemaPath}#/$defs/output 형식의 JSON 객체 하나:`,
+      `시스템 프롬프트 끝의 출력 스키마(${schemaPath}#/$defs/output) 형식의 JSON 객체 하나. result 안의 필드는 그 스키마를 따릅니다:`,
       replySkeleton,
     ].join("\n");
   }
@@ -391,7 +413,7 @@ export function buildAgentPrompt(ctx: PromptContext): string {
     "```",
     "",
     "## Reply format",
-    `One JSON object matching ${schemaPath}#/$defs/output:`,
+    `One JSON object matching the output schema at the end of your system prompt (${schemaPath}#/$defs/output). The fields inside result follow that schema:`,
     replySkeleton,
   ].join("\n");
 }

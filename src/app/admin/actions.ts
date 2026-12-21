@@ -1,5 +1,7 @@
 "use server";
 
+import { automationEnabled } from "@/lib/env";
+import { kickAutopilot, kickAutopilotForTask } from "@/lib/orchestrator/kick";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -107,6 +109,11 @@ export async function runAdminAction(_previous: ActionState, formData: FormData)
         await retryNotification(text(formData, "notificationId"));
         result = { ok: true, message: "발송을 다시 시도했습니다." };
         break;
+      case "autopilot":
+        if (!automationEnabled()) return { ok: false, message: "오토파일럿이 꺼져 있습니다. ANTHROPIC_API_KEY 를 설정하세요." };
+        kickAutopilot(requestId);
+        refresh();
+        return { ok: true, message: "오토파일럿을 시작했습니다. 잠시 후 화면이 갱신됩니다." };
       case "notes":
         result = await ops.saveOperatorNotes(requestId, text(formData, "notes"));
         break;
@@ -116,6 +123,12 @@ export async function runAdminAction(_previous: ActionState, formData: FormData)
   } catch (error) {
     console.error(`[admin] ${intent} failed`, error);
     return { ok: false, message: "문제가 발생했습니다. 변경된 내용은 없습니다." };
+  }
+
+  // A pasted result, a retry or an approval can unblock tickets autopilot is able to run.
+  if (result.ok && ["manualResult", "retry", "approve", "status"].includes(intent)) {
+    if (requestId) kickAutopilot(requestId);
+    else await kickAutopilotForTask(taskId);
   }
 
   refresh();

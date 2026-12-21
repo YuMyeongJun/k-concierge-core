@@ -8,6 +8,7 @@ import { OpForm } from "@/components/admin/OpForm";
 import { PlanEditor } from "@/components/admin/PlanEditor";
 import { QuoteEditor } from "@/components/admin/QuoteEditor";
 import { Badge, Banner, Button, Card, CodeBlock, Collapsible, Divider, EmptyState, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Text, VStack } from "@/components/ui";
+import { withSetup } from "@/lib/agent-kit";
 import { ACTOR_KO, PAYMENT_STATUS_KO, SOURCE_KO, STAGE_NAME_KO, taskTitleKo } from "@/lib/admin-ko";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -31,7 +32,7 @@ import {
   type RequestStatus,
   type TaskStatus,
 } from "@/lib/domain";
-import { trackingUrl } from "@/lib/env";
+import { assistantApproves, autopilotAutoSend, autopilotEnabled, pickleDispatchUrl, trackingUrl } from "@/lib/env";
 import { buildAgentPrompt } from "@/lib/orchestrator/prompts";
 import { nextRequestStatuses } from "@/lib/orchestrator/state-machine";
 
@@ -133,6 +134,22 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
         <VStack gap={6}>
           <VStack gap={4}>
             <Heading level={2}>에이전트 티켓</Heading>
+            {autopilotEnabled() ? (
+              <Card variant="muted" padding={3}>
+                <HStack gap={3} vAlign="center" wrap="wrap">
+                  <Badge variant="success" label="오토파일럿 켜짐" />
+                  <Text type="supporting" color="secondary">
+                    듀엣, 그록, 뮤즈, 닷 티켓은 Claude API가 자동으로 실행합니다{autopilotAutoSend() ? ". 무료 플랜과 최종 브리핑도 자동 발송됩니다" : ". 고객 발송은 직접 확인 후 누릅니다"}. {assistantApproves() ? "결제된 일반 전화 예약은 AI 비서가 검토해 승인하고, 구매·긴급 전화·지출이 있는 작업과 애매한 건만 운영자에게 넘깁니다." : "피클의 전화와 예약만 승인이 필요합니다."}{pickleDispatchUrl() ? " 승인된 지시는 피클에 자동 전달됩니다." : ""}
+                  </Text>
+                  {!closed && <OpForm intent="autopilot" hidden={{ requestId: request.id }} label="지금 실행" size="sm" />}
+                </HStack>
+              </Card>
+            ) : (
+              <Banner status="info" title="오토파일럿이 꺼져 있습니다" description="서버에 ANTHROPIC_API_KEY 를 설정하면 듀엣, 그록, 뮤즈, 닷 티켓과 무료 플랜 발송이 자동으로 진행됩니다. 지금은 아래 안내대로 직접 실행하세요." collapsible={false} />
+            )}
+            <Text color="secondary">
+              프롬프트를 복사해 해당 AI 앱에 붙여넣고, 돌아온 JSON을 같은 티켓의 답변 붙여넣기에 넣으세요. 앱에 시스템 프롬프트를 아직 넣지 않았다면 <Link href="/admin/agents">에이전트 설정</Link>에서 먼저 복사하거나, 지침 포함 복사로 새 대화에 한 번에 보내세요.
+            </Text>
             {stages.map((stage) => (
               <VStack key={stage} gap={3}>
                 <Heading level={3}>
@@ -188,6 +205,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
 
                           <HStack gap={2} wrap="wrap" vAlign="start">
                             {open && <CopyButton text={prompt} label={`${agentName} 프롬프트 복사`} primary={!awaiting} />}
+                            {open && !awaiting && meta && <CopyButton text={withSetup(task.agent as AgentCode, prompt)} label="지침 포함 복사" />}
                             {awaiting && !closed && (
                               <OpForm
                                 intent="approve"
@@ -347,6 +365,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                 <MetadataListItem label="요금제">{PLAN_LABEL_KO[request.plan as Plan] ?? request.plan}</MetadataListItem>
                 <MetadataListItem label="유입">{SOURCE_KO[request.source] ?? request.source}</MetadataListItem>
                 <MetadataListItem label="접수">{kst(request.createdAt)}</MetadataListItem>
+                <MetadataListItem label="개인정보 동의">{request.privacyConsentAt ? kst(request.privacyConsentAt) : "폼 동의 없음 (DM·직접 등록)"}</MetadataListItem>
               </MetadataList>
               <Card variant="muted" padding={3}>
                 <Prose>{request.message}</Prose>

@@ -16,6 +16,7 @@
 - `taskType` — `phone_reservation`(전화 예약), `web_booking`(웹 예약·예매), `purchase_proxy`(구매 대행), `urgent_call`(긴급 통화) 중 하나.
 - `params.approval.approved` — **반드시 `true`여야 실행합니다.** 아래 "승인 규칙" 참고.
 - `params.target` — 전화할 곳 또는 접속할 사이트. 비어 있으면 `context.priorResults`의 그록 리서치에서 1순위 후보를 사용합니다. 후보도 없으면 실행하지 말고 `NEEDS_INPUT`으로 보고합니다.
+- `request.serviceDate`, `request.partySize` — 비어 있으면(`null`) `request.originalMessage`에 적힌 날짜·시간·인원을 그대로 사용합니다. 요청문에도 없으면 추측하지 말고 `NEEDS_INPUT`으로 되묻습니다. `callScriptKo`의 `[대괄호]` 부분은 이렇게 확인한 값으로 바꿔 말합니다.
 - `params.bookingName` — 예약에 쓸 이름. 고객 여권상 영문 이름 그대로 씁니다.
 - `params.spendLimitKrw` — 이 작업에서 쓸 수 있는 최대 금액(원). `0`이면 결제·예약금 납부 권한이 없습니다.
 - `params.callScriptKo` — 통화 시작 스크립트 초안. 상황에 맞게 자연스럽게 고쳐 쓰되 내용은 바꾸지 않습니다.

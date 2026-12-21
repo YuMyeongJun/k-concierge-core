@@ -7,6 +7,10 @@ import type { Category, Urgency } from "@/lib/domain";
  * Deterministic on purpose: the router must behave the same with no API key
  * configured, and an operator must be able to see why a ticket was created.
  * Duet refines the reading later in its `intake_quote` task.
+ *
+ * Words that only describe the traveller ("business trip", "client dinner") are
+ * deliberately not keywords: most customers are on business, and a bare
+ * "business" used to add an interpreter ticket and its fee to a clinic booking.
  */
 
 type Rule = { latin: string[]; cjk: string[] };
@@ -39,13 +43,13 @@ const RULES: Record<Exclude<Category, "GENERAL">, Rule> = {
   BUSINESS: {
     latin: [
       "interpreter", "interpretation", "interpreting", "translator", "translation", "meeting", "conference",
-      "business", "client", "negotiation", "contract", "factory visit", "trade show", "expo", "exhibition",
+      "business meeting", "business interpreter", "client meeting", "negotiation", "contract", "factory visit", "trade show", "expo", "exhibition",
       "investor", "supplier", "boardroom", "meeting room", "seminar",
     ],
     cjk: [
-      "통역", "미팅", "회의", "비즈니스", "상담", "계약", "박람회", "전시회", "바이어",
-      "通訳", "会議", "商談", "ミーティング", "ビジネス", "展示会", "契約",
-      "翻译", "翻譯", "口译", "口譯", "会议", "會議", "商务", "商務", "展会", "合同",
+      "통역", "미팅", "회의", "비즈니스 미팅", "상담", "계약", "박람회", "전시회", "바이어",
+      "通訳", "会議", "商談", "ミーティング", "展示会", "契約",
+      "翻译", "翻譯", "口译", "口譯", "会议", "會議", "商务会", "商務會", "展会", "合同",
     ],
   },
   SHOPPING: {

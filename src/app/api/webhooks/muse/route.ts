@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { agentWebhookSecret } from "@/lib/env";
 import { bearerToken, errorJson, json, readJson } from "@/lib/http";
 import { createRequest } from "@/lib/orchestrator/intake";
+import { kickAutopilot } from "@/lib/orchestrator/kick";
 import { dmInboundSchema, fieldErrors, requestInputSchema } from "@/lib/validation";
 
 /**
@@ -15,6 +16,8 @@ import { dmInboundSchema, fieldErrors, requestInputSchema } from "@/lib/validati
  * Auth:  Authorization: Bearer <AGENT_WEBHOOK_SECRET>
  * Body:  { platform, handle, text, name?, language?, messageId? }
  */
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   const secret = agentWebhookSecret();
   if (!secret) return errorJson(503, "AGENT_WEBHOOK_SECRET is not configured on the server");
@@ -52,6 +55,7 @@ export async function POST(request: Request) {
     const created = await createRequest(input.data, {
       source: dm.platform === "THREADS" ? "THREADS_DM" : "INSTAGRAM_DM",
     });
+    kickAutopilot(created.id);
     return json({ ok: true, duplicate: false, code: created.code, trackingUrl: created.trackingUrl }, 201);
   } catch (error) {
     console.error("[webhooks/muse] intake failed", error);

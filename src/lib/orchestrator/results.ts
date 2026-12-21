@@ -6,6 +6,7 @@ import { trackingUrl } from "@/lib/env";
 import { alertOperator, notifyCustomer } from "@/lib/notify";
 import { duetQuoteSchema, type AgentWebhookInput } from "@/lib/validation";
 import { logEvent, syncRequestStatus } from "./lifecycle";
+import { rememberPlaces } from "./places";
 import { canMoveTask } from "./state-machine";
 
 /**
@@ -97,6 +98,7 @@ export async function ingestAgentResult(
 
   if (to === "DONE") {
     await applyDoneEffects({ task, request, input });
+    await rememberPlaces(task.id);
   } else if (to === "NEEDS_INPUT" || to === "FAILED") {
     await alertOperator(
       `${request.code}: ${agentName} reported ${to}${input.needsOperator ? ` — ${input.needsOperator}` : ""}`,
@@ -173,7 +175,9 @@ async function applyDoneEffects(ctx: {
       body: [
         `Hello ${request.customerName.trim().split(/\s+/)[0]},`,
         "",
-        `A step of your request ${request.code} is complete: ${task.title}.`,
+        `Good news: a step of your request ${request.code} is done.`,
+        ...(input.summary ? ["", input.summary] : []),
+        "",
         "We are checking the details and will send your full briefing shortly.",
         "",
         `Follow progress: ${trackingUrl(request.publicToken)}`,

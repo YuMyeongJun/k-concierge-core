@@ -1,6 +1,7 @@
 import { secretsMatch } from "@/lib/auth";
 import { agentWebhookSecret } from "@/lib/env";
 import { bearerToken, errorJson, json, readJson } from "@/lib/http";
+import { kickAutopilotForTask } from "@/lib/orchestrator/kick";
 import { ingestAgentResult } from "@/lib/orchestrator/results";
 import { fieldErrors, agentWebhookSchema } from "@/lib/validation";
 
@@ -14,6 +15,8 @@ import { fieldErrors, agentWebhookSchema } from "@/lib/validation";
  * Effects: updates the ticket, advances the request through its state machine,
  * and queues the customer notification that the new state calls for.
  */
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   const secret = agentWebhookSecret();
   if (!secret) return errorJson(503, "AGENT_WEBHOOK_SECRET is not configured on the server");
@@ -31,6 +34,8 @@ export async function POST(request: Request) {
   try {
     const outcome = await ingestAgentResult(input);
     if (!outcome.ok) return errorJson(outcome.httpStatus, outcome.error);
+    // Pickle finishing its call is what lets the final QA ticket start.
+    if (!outcome.duplicate) await kickAutopilotForTask(input.taskId);
     return json({
       ok: true,
       duplicate: outcome.duplicate,

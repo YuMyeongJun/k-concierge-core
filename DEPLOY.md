@@ -10,6 +10,8 @@
 | `ADMIN_PASSWORD` | 예 | `/admin` 로그인 비밀번호. 길고 무작위로 |
 | `AUTH_SECRET` | 권장 | 세션 쿠키 서명 키 (`openssl rand -base64 32`) |
 | `AGENT_WEBHOOK_SECRET` | 예 | 에이전트·DM 웹훅 인증 |
+| `ANTHROPIC_API_KEY` | 오토파일럿 사용 시 | 비우면 모든 티켓을 수동으로 처리. `AUTOPILOT_AUTO_SEND=off` 로 고객 발송만 수동으로 둘 수 있음 |
+| `CRON_SECRET` | 오토파일럿 사용 시 권장 | `GET /api/cron/autopilot` 보호. 스케줄러가 몇 분마다 호출해 중단된 작업을 이어감 |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | 실결제 시 | 둘 다 비우면 모의 결제 모드 |
 | `RESEND_API_KEY`, `NOTIFY_FROM_EMAIL` | 선택 | 이메일 자동 발송 |
 | `NOTIFY_WEBHOOK_URL` | 선택 | WhatsApp/Instagram 발송 릴레이 (Make, n8n 등) |

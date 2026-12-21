@@ -15,6 +15,8 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         <>
           <TopNavItem label="보드" href="/admin" />
           <TopNavItem label="리스트" href="/admin?view=list" />
+          <TopNavItem label="에이전트 설정" href="/admin/agents" />
+          <TopNavItem label="리서치 DB" href="/admin/places" />
           <TopNavItem label="홈페이지" href="/" />
         </>
       }

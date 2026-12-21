@@ -100,6 +100,7 @@ export async function createRequest(
     budgetCurrency: input.budgetAmount != null ? (input.budgetCurrency ?? "USD") : null,
     location: input.location ?? null,
     plan: input.plan,
+    privacyConsentAt: input.privacyConsent ? now : null,
     quoteAmountCents: quote.totalCents,
     quoteCurrency: quote.currency,
     quoteLineItems: JSON.stringify(quote.lineItems),
@@ -164,7 +165,7 @@ export async function createRequest(
       ].join("\n"),
     });
     await alertOperator(
-      `New request ${created.code}${classification.urgency === "URGENT" ? " [URGENT]" : ""}: ${categoryNames} — ${input.customerName} via ${input.contactChannel}`,
+      `New request ${created.code}${classification.urgency === "URGENT" ? " [URGENT]" : ""}: ${categoryNames} via ${input.contactChannel}`,
     );
   }
 

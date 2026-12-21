@@ -113,7 +113,7 @@ npm run dev          # http://localhost:3000
 ```bash
 # 요청 접수
 curl -X POST http://localhost:3000/api/requests -H 'content-type: application/json' -d '{
-  "customerName": "James Carter", "contactChannel": "EMAIL", "contactHandle": "james@example.com",
+  "customerName": "James Carter", "privacyConsent": true, "contactChannel": "EMAIL", "contactHandle": "james@example.com",
   "language": "en", "plan": "PAY_PER_TASK", "partySize": 4, "location": "Gangnam",
   "message": "Please book a fine dining restaurant in Gangnam for 4 and arrange a Korean-English interpreter."
 }'
@@ -171,6 +171,29 @@ Prisma 7 + libSQL(SQLite / Turso) · zod · Stripe · Vitest
 고객은 결제 없이 시작합니다. 1단계(기획·리서치) 티켓은 무료로 진행되고, 운영자가 `/admin` 에서 **무료 플랜**을 다듬어 견적과 함께 보냅니다. 고객은 자기 페이지에서 플랜을 본 뒤, 전화·예약 실행을 맡기고 싶을 때만 데스크 수수료를 결제합니다. 2단계(피클 실행) 티켓은 결제와 운영자 승인이 모두 있어야 나갑니다.
 
 관리자 화면은 한국어이고, 고객에게 나가는 플랜·브리핑·알림 문구는 영어입니다.
+
+## 오토파일럿
+
+`ANTHROPIC_API_KEY` 를 설정하면 서버가 Claude API로 듀엣·그록(웹 검색)·뮤즈·닷 티켓을 직접 실행합니다. 요청이 들어오면 리서치 → 무료 플랜 작성 → 고객 발송까지 사람 없이 진행되고, 결제와 피클 작업이 끝나면 최종 검수와 브리핑 발송도 자동입니다.
+
+- 자동화하지 않는 것: 피클의 전화·예약·구매. 운영자의 **승인 및 실행** 이 있어야 나갑니다.
+- 실패하면 해당 티켓이 `확인 필요` 로 돌아오고, 수동(복사·붙여넣기) 흐름은 그대로 쓸 수 있습니다. 키가 없으면 전부 수동입니다.
+- 설정: `AUTOPILOT`(on/off), `AUTOPILOT_AUTO_SEND`(off 면 발송은 운영자가 누름), `AUTOPILOT_MODEL`(기본 `claude-opus-5-5`), `CRON_SECRET`. `.env.example` 참고.
+- 서버리스에서는 응답 후 작업이 시간 제한에 잘릴 수 있으니 `GET /api/cron/autopilot` 을 몇 분마다 호출하도록 스케줄러를 걸어 두세요.
+- 코드: `src/lib/orchestrator/autopilot.ts`, `kick.ts`.
+
+### AI 비서 (운영자 대행)
+
+오토파일럿을 켜도 남는 두 가지 일(피클 승인, 피클에 지시 전달)을 줄입니다. 코드: `src/lib/orchestrator/assistant.ts`.
+
+- `ASSISTANT_APPROVE=reservations`: 결제가 끝났고, 식당 전화 예약이고, 날짜와 인원이 입력됐고, 지출 한도가 0이고, 식당 리서치에서 업체 대표번호(휴대폰 제외)를 확인했고, 고객이 요청문에 전화번호를 적지 않았고, 재시도 건이 아니고, 같은 고객의 자동 승인이 하루 2건 미만인 티켓만 대상으로 Claude가 한 번 더 검토해 승인합니다. 이 조건은 코드에 고정되어 있어 모델은 승인을 막을 수만 있고 넓힐 수는 없습니다. 병원·통역 전화, 구매 대행, 교통편 예매, 긴급 전화, 애매한 건은 사유와 함께 운영자에게 넘어옵니다. 기본값은 꺼짐입니다.
+- `PICKLE_DISPATCH_URL`: 승인된 피클 지시를 이 주소로 POST 합니다(운영자가 승인한 건 포함). https 주소와 `PICKLE_DISPATCH_SECRET`(Bearer 토큰)이 있어야 보냅니다. 고객 이름이 포함되므로 개인정보 처리 위탁 대상입니다. 결과는 `POST /api/webhooks/agents` 로 받습니다. Pickle 쪽에 이런 수신 주소가 있는지는 확인이 필요합니다.
+- 타임라인에는 `AI 비서` 로 기록되고, 넘긴 건은 `OPERATOR_WEBHOOK_URL`(Slack 등)로 알림이 갑니다.
+- 켜면 홈페이지의 "전화·예약은 사람이 모두 승인" 문구를 사실에 맞게 고쳐야 합니다 (`src/lib/site-copy.ts`).
+
+### 리서치 DB
+
+리서치 티켓이 끝날 때마다 찾은 업체(이름, 주소, 전화, 가격대, 예약 방법, 평점과 리뷰 수)가 `Place` 테이블에 쌓입니다. 고객에 대한 내용은 저장하지 않고, 통역사 같은 개인은 저장하지 않으며, 180일 동안 다시 확인되지 않은 업체는 삭제됩니다. 오토파일럿은 다음 리서치에 같은 분야의 업체를 먼저 넘겨주므로, 쌓일수록 검색이 줄고 추천이 빨라집니다. 고객이 현지인 맛집이나 조용한 곳을 찾으면 평점이 높고 리뷰 수가 적은 곳을 우선합니다. `/admin/places` 에서 볼 수 있습니다 (`src/lib/orchestrator/places.ts`).
 
 ## 디자인
 

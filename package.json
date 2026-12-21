@@ -18,6 +18,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
     "@astryxdesign/core": "0.7.31",
     "@astryxdesign/theme-neutral": "0.7.31",
     "@libsql/client": "^0.17.4",

@@ -13,6 +13,13 @@ export type SiteCopy = {
   pricing: { title: string; lead: string; plans: { name: string; price: string; unit: string; body: string; cta: string; featured?: boolean }[]; note: string };
   faq: { title: string; items: { q: string; a: string }[] };
   cta: { title: [string, string]; button: string };
+  quick: {
+    message: string; messagePlaceholder: string; name: string; channel: string;
+    handle: Record<"EMAIL" | "WHATSAPP" | "INSTAGRAM", string>; handlePlaceholder: Record<"EMAIL" | "WHATSAPP" | "INSTAGRAM", string>;
+    submit: string; sending: string; more: string; note: string;
+    errors: { fields: string; generic: string; network: string; rate: string };
+    done: { title: string; line: string; track: string };
+  };
   footer: { rights: string; operator: string; install: string };
 };
 
@@ -103,6 +110,25 @@ const en: SiteCopy = {
     ],
   },
   cta: { title: ["Tell us what you need", "in Korea."], button: "Start a request" },
+  quick: {
+    message: "What do you need?",
+    messagePlaceholder: "Dinner for 4 in Gangnam this Friday at 7pm, private room if possible.",
+    name: "Your name",
+    channel: "Reach me on",
+    handle: { EMAIL: "Email address", WHATSAPP: "WhatsApp number", INSTAGRAM: "Instagram handle" },
+    handlePlaceholder: { EMAIL: "you@example.com", WHATSAPP: "+1 415 555 0100", INSTAGRAM: "@yourname" },
+    submit: "Send my request",
+    sending: "Sending",
+    more: "Add dates, budget or a Stay Pass",
+    note: "Free to send. We reply with a plan and a fixed fee, and you pay only if you ask us to act.",
+    errors: {
+      fields: "Please check the highlighted fields.",
+      generic: "We could not send your request. Please try again.",
+      network: "No connection. Check your network and try again.",
+      rate: "Too many requests from this network. Please try again in a few minutes.",
+    },
+    done: { title: "We have your request", line: "We are preparing your free plan. Keep this reference to follow along.", track: "Open my request page" },
+  },
   footer: { rights: "K-Concierge AI", operator: "Operator sign in", install: "Works in your browser. No install needed." },
 };
 
@@ -184,6 +210,25 @@ const ko: SiteCopy = {
     ],
   },
   cta: { title: ["한국에서 필요한 것을", "알려 주세요."], button: "요청 시작하기" },
+  quick: {
+    message: "무엇이 필요하신가요?",
+    messagePlaceholder: "이번 주 금요일 저녁 7시, 강남에서 4명 저녁 식사. 가능하면 룸으로 부탁드립니다.",
+    name: "이름",
+    channel: "연락받을 채널",
+    handle: { EMAIL: "이메일 주소", WHATSAPP: "WhatsApp 번호", INSTAGRAM: "Instagram 아이디" },
+    handlePlaceholder: { EMAIL: "you@example.com", WHATSAPP: "+82 10 1234 5678", INSTAGRAM: "@yourname" },
+    submit: "요청 보내기",
+    sending: "보내는 중",
+    more: "날짜, 예산, Stay Pass 추가하기",
+    note: "접수는 무료입니다. 플랜과 확정 수수료를 보내 드리고, 실행을 맡기실 때만 결제합니다.",
+    errors: {
+      fields: "표시된 항목을 확인해 주세요.",
+      generic: "요청을 보내지 못했습니다. 다시 시도해 주세요.",
+      network: "연결되지 않았습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.",
+      rate: "요청이 너무 많습니다. 몇 분 뒤 다시 시도해 주세요.",
+    },
+    done: { title: "요청을 접수했습니다", line: "무료 플랜을 준비하고 있습니다. 접수 번호를 보관해 주세요.", track: "내 요청 페이지 열기" },
+  },
   footer: { rights: "K-Concierge AI", operator: "운영자 로그인", install: "브라우저에서 바로 사용합니다. 설치가 필요 없습니다." },
 };
 

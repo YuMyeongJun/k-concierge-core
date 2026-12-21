@@ -3,14 +3,17 @@ import { db } from "@/lib/db";
 import { parseJson } from "@/lib/domain";
 import { errorJson, json, readJson } from "@/lib/http";
 import { createRequest } from "@/lib/orchestrator/intake";
+import { kickAutopilot } from "@/lib/orchestrator/kick";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { fieldErrors, requestInputSchema } from "@/lib/validation";
+import { fieldErrors, webRequestSchema } from "@/lib/validation";
 
 /**
  * POST /api/requests — public intake.
  * Validates the customer's request, classifies it, creates one work ticket per
  * agent involved, prices it, and returns the tracking link.
  */
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   const limit = rateLimit(`requests:${clientIp(request.headers)}`, 8, 10 * 60 * 1000);
   if (!limit.allowed) {
@@ -24,7 +27,7 @@ export async function POST(request: Request) {
   const body = await readJson(request);
   if (body === null) return errorJson(400, "Send a JSON body");
 
-  const parsed = requestInputSchema.safeParse(body);
+  const parsed = webRequestSchema.safeParse(body);
   if (!parsed.success) {
     return errorJson(422, "Please check the highlighted fields", { fieldErrors: fieldErrors(parsed.error) });
   }
@@ -34,6 +37,7 @@ export async function POST(request: Request) {
 
   try {
     const created = await createRequest(parsed.data, { source: "WEB" });
+    kickAutopilot(created.id);
     return json(
       {
         ok: true,

@@ -2,6 +2,7 @@ import { stripeSecretKey, stripeWebhookSecret } from "@/lib/env";
 import { errorJson, json } from "@/lib/http";
 import { getStripe, markPaymentPaid } from "@/lib/payments";
 import { db } from "@/lib/db";
+import { kickAutopilot } from "@/lib/orchestrator/kick";
 
 /**
  * POST /api/webhooks/stripe — Stripe reports the outcome of a Checkout Session.
@@ -29,6 +30,10 @@ export async function POST(request: Request) {
       // "completed" also fires for delayed payment methods that have not settled yet.
       if (session.payment_status !== "paid") break;
       const outcome = await markPaymentPaid(session.id, { amountCents: session.amount_total });
+      if (outcome.ok && !outcome.alreadyPaid) {
+        const paid = await db.payment.findUnique({ where: { providerRef: session.id }, select: { requestId: true } });
+        kickAutopilot(paid?.requestId);
+      }
       if (!outcome.ok) {
         console.error(`[webhooks/stripe] ${session.id}: ${outcome.error}`);
         // Unknown session or amount mismatch will not fix itself on retry; acknowledge and investigate.

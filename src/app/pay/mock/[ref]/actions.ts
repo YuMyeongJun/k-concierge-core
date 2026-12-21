@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { kickAutopilot } from "@/lib/orchestrator/kick";
 import { confirmMockPayment } from "@/lib/payments";
 
 /** Completes a test payment. Only works while Stripe is not configured. */
@@ -15,5 +16,6 @@ export async function payMock(formData: FormData): Promise<void> {
 
   const outcome = await confirmMockPayment(ref);
   if (!outcome.ok) throw new Error(outcome.error ?? "Payment failed");
+  kickAutopilot(payment.requestId);
   redirect(`/r/${payment.request.publicToken}`);
 }

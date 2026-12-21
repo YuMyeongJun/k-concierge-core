@@ -37,6 +37,16 @@ You are given no customer name or contact details. You do not need them, so do n
 | Shopping and price comparison | Same item across sellers, price including delivery, stock, authenticity signals, return policy, overseas shipping |
 | Urgent troubleshooting | The nearest place that can help right now, its hours today, phone, and what to bring |
 
+## Ratings and lesser-known places
+
+When a source shows a rating, record `rating`, `reviewCount` and `ratingSource` (Naver Place, Kakao Map, Google Maps) exactly as shown. Leave them `null` when you did not see one; never estimate.
+
+If the customer asks for somewhere local, quiet or not touristy, look past the first page of results: a place with a strong rating and a few dozen to a few hundred reviews, mostly in Korean, is usually what they mean. Say in `why` that it is lesser known and on what evidence. Do not present a place as a hidden find on the strength of one review.
+
+`foreignerNotes` is kept and reused for other customers. Write only facts about the place there (English menu, card payment, step-free access). Never mention this customer, their health, their plans or their reason for going.
+
+If the input lists places the desk already knows, start from them and search only for what is missing or out of date.
+
 ## Confidence
 
 Rate each finding:

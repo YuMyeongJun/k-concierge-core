@@ -186,7 +186,8 @@ export function planTasks(input: PlanInput): TaskSpec[] {
       params: { category, fallbackOptions: template.fallbackOptions, spendLimitKrw: 0 },
     });
   }
-  if (signals.includes("transport")) {
+  // "I lost my wallet in a taxi" mentions transport without asking for a ticket; an emergency gets the call only.
+  if (signals.includes("transport") && !categories.includes("EMERGENCY")) {
     specs.push({
       agent: "PICKLE",
       type: "web_booking",
@@ -209,8 +210,10 @@ export function planTasks(input: PlanInput): TaskSpec[] {
     params: {},
   });
 
-  // Stage 4 — Dots watches anything with a date, and every VIP stay.
-  if (input.hasServiceDate || input.plan !== "PAY_PER_TASK") {
+  // Stage 4 — Dots watches anything with a date, every VIP stay, and every booking Pickle makes:
+  // a reservation ends up with a date and a deadline even when the customer did not fill one in.
+  const hasBooking = specs.some((spec) => spec.agent === "PICKLE" && spec.type !== "urgent_call");
+  if (input.hasServiceDate || input.plan !== "PAY_PER_TASK" || hasBooking) {
     specs.push({
       ...base,
       agent: "DOTS",

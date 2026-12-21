@@ -1,3 +1,4 @@
+import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -62,6 +63,7 @@ async function RequestView({ params, searchParams }: Pick<PageProps<"/r/[token]"
 
   return (
     <>
+      {open && status !== "DELIVERED" && <AutoRefresh seconds={15} />}
       <VStack gap={1}>
         <Text type="label" color="secondary" hasTabularNumbers>
           {request.code}

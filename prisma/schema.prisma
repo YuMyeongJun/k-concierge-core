@@ -50,6 +50,9 @@ model Request {
   planDraft  String?
   planSentAt DateTime?
 
+  /// When the customer ticked the privacy consent box. Null when the request did not come through a form (DM, seed).
+  privacyConsentAt DateTime?
+
   briefingDraft  String?
   briefingStatus String    @default("NONE")
   briefingSentAt DateTime?
@@ -160,4 +163,35 @@ model WebhookReceipt {
   receivedAt DateTime @default(now())
 
   @@unique([source, key])
+}
+
+/// Research memory: every venue or provider a research ticket has found.
+/// Later research starts from these instead of from nothing.
+model Place {
+  id             String   @id @default(cuid())
+  /// track + normalised name (+ phone when known); one row per real place.
+  key            String   @unique
+  track          String
+  name           String
+  nameEn         String?
+  category       String?
+  address        String?
+  phone          String?
+  url            String?
+  priceMinKrw    Int?
+  priceMaxKrw    Int?
+  priceBasis     String?
+  bookingChannel String?
+  foreignerNotes String?
+  confidence     String   @default("MEDIUM")
+  rating         Float?
+  /// A high rating with few reviews marks a place most visitors have not found.
+  reviewCount    Int?
+  ratingSource   String?
+  timesFound     Int      @default(1)
+  lastRequestCode String?
+  firstSeenAt    DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+
+  @@index([track, lastSeenAt])
 }
