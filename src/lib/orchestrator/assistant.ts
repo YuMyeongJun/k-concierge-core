@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { parseJson } from "@/lib/domain";
-import { appUrl, assistantApproves, pickleDispatchSecret, pickleDispatchUrl, trackingUrl } from "@/lib/env";
+import { appUrl, assistantApproves, executorDispatchSecret, executorDispatchUrl, trackingUrl } from "@/lib/env";
 import { alertOperator } from "@/lib/notify";
 import { logEvent } from "./lifecycle";
 import * as ops from "./operations";
@@ -20,7 +20,7 @@ import { buildAgentPrompt } from "./prompts";
  *    are rules and not left to the model. The rules are
  *    code, so the model can veto an approval but can never grant one the rules
  *    refuse. Everything else is handed to the human with the reason.
- * 2. Hand-off. An approved instruction is POSTed to PICKLE_DISPATCH_URL, so
+ * 2. Hand-off. An approved instruction is POSTed to EXECUTOR_DISPATCH_URL, so
  *    nobody copies and pastes it. This also applies to the operator's approvals.
  */
 
@@ -166,15 +166,15 @@ export async function reviewApprovals(requestId: string, ask: Ask): Promise<numb
   return released;
 }
 
-/** Sends every approved, not yet delivered Pickle instruction to PICKLE_DISPATCH_URL. */
+/** Sends every approved, not yet delivered Pickle instruction to EXECUTOR_DISPATCH_URL. */
 export async function dispatchApproved(requestId: string): Promise<number> {
-  const url = pickleDispatchUrl();
+  const url = executorDispatchUrl();
   if (!url) return 0;
   // The instruction carries the customer's name, so it only leaves over TLS, and signed.
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url);
-  const secret = pickleDispatchSecret();
+  const secret = executorDispatchSecret();
   if ((!url.startsWith("https://") && !local) || (!secret && !local)) {
-    console.error("[assistant] PICKLE_DISPATCH_URL needs https and PICKLE_DISPATCH_SECRET; nothing was sent");
+    console.error("[assistant] EXECUTOR_DISPATCH_URL needs https and EXECUTOR_DISPATCH_SECRET; nothing was sent");
     return 0;
   }
   const request = await db.request.findUnique({ where: { id: requestId }, include: { tasks: true } });
@@ -185,7 +185,7 @@ export async function dispatchApproved(requestId: string): Promise<number> {
     if (task.agent !== "PICKLE" || task.status !== "DISPATCHED" || !task.approvedAt) continue;
     const key = `${task.id}:${task.approvedAt.getTime()}`;
     try {
-      await db.webhookReceipt.create({ data: { source: "pickle-dispatch", key } });
+      await db.webhookReceipt.create({ data: { source: "executor-dispatch", key } });
     } catch {
       continue; // already delivered for this approval
     }
@@ -203,12 +203,12 @@ export async function dispatchApproved(requestId: string): Promise<number> {
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      await logEvent({ requestId, taskId: task.id, type: "TASK_HANDED_OFF", actor: "SYSTEM", message: "승인된 지시를 피클 연동 주소로 전달했습니다." });
+      await logEvent({ requestId, taskId: task.id, type: "TASK_HANDED_OFF", actor: "SYSTEM", message: "승인된 지시를 연결된 실행 도구로 전달했습니다." });
       sent += 1;
     } catch (error) {
       // Let the next run try again, and tell the operator in the meantime.
-      await db.webhookReceipt.deleteMany({ where: { source: "pickle-dispatch", key } });
-      await db.agentTask.updateMany({ where: { id: task.id, status: "DISPATCHED" }, data: { needsOperator: "피클 연동 주소로 전달하지 못했습니다. 프롬프트를 복사해 직접 전달하세요." } });
+      await db.webhookReceipt.deleteMany({ where: { source: "executor-dispatch", key } });
+      await db.agentTask.updateMany({ where: { id: task.id, status: "DISPATCHED" }, data: { needsOperator: "실행 도구로 전달하지 못했습니다. 실행 안내대로 직접 진행하세요." } });
       console.error(`[assistant] hand-off of ${task.id} failed`, error);
     }
   }

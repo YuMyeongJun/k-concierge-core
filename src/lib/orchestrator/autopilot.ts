@@ -62,6 +62,11 @@ async function ask(system: string, user: string, useWeb: boolean): Promise<Turn>
         messages,
       })
       .finalMessage();
+    // One line per call, so the cost of a request can be read from the server log.
+    const usage = response.usage;
+    console.log(
+      `[autopilot] ${response.model} in=${usage.input_tokens} cached=${usage.cache_read_input_tokens ?? 0} out=${usage.output_tokens} searches=${usage.server_tool_use?.web_search_requests ?? 0} stop=${response.stop_reason}`,
+    );
     if (response.stop_reason !== "pause_turn") break;
     messages.push({ role: "assistant", content: response.content });
   }
@@ -146,7 +151,12 @@ async function runTask(requestId: string, taskId: string): Promise<boolean> {
             message: request.message,
           })
         : "";
-    const turn = await ask(system, known ? `${prompt}\n\n${known}` : prompt, useWeb);
+    const answers = parseJson<{ operatorAnswers?: { question: string; answer: string }[] }>(task.params, {}).operatorAnswers ?? [];
+    const answered =
+      answers.length > 0
+        ? ["## The operator's answers to your earlier questions", "", "Treat these as confirmed facts. Do not ask about them again.", ...answers.map((item) => `- You asked: ${item.question}\n  Operator: ${item.answer}`)].join("\n")
+        : "";
+    const turn = await ask(system, [prompt, known, answered].filter(Boolean).join("\n\n"), useWeb);
 
     if (turn.refused) return handBack(taskId, agent, "모델이 이 요청을 거절했습니다").then(() => false);
     if (turn.truncated) return handBack(taskId, agent, "답변이 중간에 끊겼습니다").then(() => false);
@@ -276,8 +286,9 @@ export async function runAutopilot(requestId: string): Promise<AutopilotReport> 
       const qaPassed =
         fresh?.tasks.some((task) => {
           if (task.agent !== "DUET" || task.stage < 3 || task.status !== "DONE") return false;
-          const result = parseJson<{ qa?: { passed?: boolean; issues?: unknown[] }; openItems?: unknown[] }>(task.result, {});
-          return result.qa?.passed === true && (result.qa.issues?.length ?? 0) === 0 && (result.openItems?.length ?? 0) === 0;
+          // openItems are notes for the desk (record keeping, reminders to set) and do not hold the briefing; issues do.
+          const result = parseJson<{ qa?: { passed?: boolean; issues?: unknown[] } }>(task.result, {});
+          return result.qa?.passed === true && (result.qa.issues?.length ?? 0) === 0;
         }) ?? false;
       if (fresh?.status === "REVIEW" && qaPassed && fresh.briefingDraft?.trim() && fresh.briefingStatus !== "SENT" && autopilotAutoSend()) {
         const sent = await ops.sendBriefing(requestId, { actor: "SYSTEM" });

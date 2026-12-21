@@ -40,6 +40,9 @@ export async function runAdminAction(_previous: ActionState, formData: FormData)
       case "dispatch":
         result = await ops.markDispatched(taskId);
         break;
+      case "answer":
+        result = await ops.answerAndRequeue(taskId, text(formData, "answer"));
+        break;
       case "retry":
         result = await ops.retryTask(taskId);
         break;
@@ -53,6 +56,9 @@ export async function runAdminAction(_previous: ActionState, formData: FormData)
           targetUrl: text(formData, "targetUrl"),
           spendLimitKrw: Number(text(formData, "spendLimitKrw") || 0),
         });
+        break;
+      case "execResult":
+        result = await ops.recordExecution(taskId, text(formData, "note"), formData.get("failed") === "on", text(formData, "contact"));
         break;
       case "manualResult":
         result = await ops.submitManualResult(taskId, text(formData, "reply"));
@@ -126,7 +132,7 @@ export async function runAdminAction(_previous: ActionState, formData: FormData)
   }
 
   // A pasted result, a retry or an approval can unblock tickets autopilot is able to run.
-  if (result.ok && ["manualResult", "retry", "approve", "status"].includes(intent)) {
+  if (result.ok && ["manualResult", "execResult", "answer", "retry", "approve", "status"].includes(intent)) {
     if (requestId) kickAutopilot(requestId);
     else await kickAutopilotForTask(taskId);
   }

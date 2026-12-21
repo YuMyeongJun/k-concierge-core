@@ -23,6 +23,6 @@ export function taskTitleKo(title: string): string {
 }
 
 export const STAGE_NAME_KO: Record<number, string> = { 1: "기획과 리서치 (무료 구간)", 2: "실행 (결제 후)", 3: "검수와 브리핑", 4: "체류 모니터링" };
-export const ACTOR_KO: Record<string, string> = { CUSTOMER: "고객", OPERATOR: "운영자", SYSTEM: "시스템", ASSISTANT: "AI 비서", DUET: "듀엣", PICKLE: "피클", MUSE: "뮤즈", DOTS: "닷", GROK: "그록" };
+export const ACTOR_KO: Record<string, string> = { CUSTOMER: "고객", OPERATOR: "운영자", SYSTEM: "시스템", ASSISTANT: "AI 비서", DUET: "듀엣", PICKLE: "운영자 실행", MUSE: "뮤즈", DOTS: "닷", GROK: "그록" };
 export const SOURCE_KO: Record<string, string> = { WEB: "웹", INSTAGRAM_DM: "Instagram DM", THREADS_DM: "Threads DM", ADMIN: "운영자 등록" };
 export const PAYMENT_STATUS_KO: Record<string, string> = { PENDING: "결제 대기", PAID: "결제 완료", EXPIRED: "만료", FAILED: "실패", VOID: "무효" };

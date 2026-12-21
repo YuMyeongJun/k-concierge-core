@@ -72,19 +72,20 @@ export function cronSecret(): string | null {
  * everything else to the operator. Purchases and urgent calls always stay human.
  */
 export function assistantApproves(): boolean {
-  return process.env.ASSISTANT_APPROVE?.trim().toLowerCase() === "reservations" && autopilotEnabled();
+  // Without a connected execution tool the operator makes the call, so there is nothing to approve on their behalf.
+  return process.env.ASSISTANT_APPROVE?.trim().toLowerCase() === "reservations" && autopilotEnabled() && Boolean(executorDispatchUrl());
 }
 
 /** Where an approved Pickle instruction is POSTed, so nobody has to paste it. */
-export function pickleDispatchUrl(): string | null {
-  return process.env.PICKLE_DISPATCH_URL?.trim() || null;
+export function executorDispatchUrl(): string | null {
+  return process.env.EXECUTOR_DISPATCH_URL?.trim() || null;
 }
 
 /** Sent as a Bearer token with every hand-off so the receiver can tell it is us. */
-export function pickleDispatchSecret(): string | null {
-  return process.env.PICKLE_DISPATCH_SECRET?.trim() || null;
+export function executorDispatchSecret(): string | null {
+  return process.env.EXECUTOR_DISPATCH_SECRET?.trim() || null;
 }
 
 export function automationEnabled(): boolean {
-  return autopilotEnabled() || Boolean(pickleDispatchUrl());
+  return autopilotEnabled() || Boolean(executorDispatchUrl());
 }

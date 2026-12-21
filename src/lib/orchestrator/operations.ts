@@ -7,6 +7,7 @@ import {
   TASK_STATUS_LABEL,
   formatMoney,
   isOneOf,
+  parseJson,
   AGENTS,
   type AgentCode,
   type QuoteLineItem,
@@ -63,10 +64,10 @@ export async function approveAndDispatch(taskId: string, options: { overrideUnpa
     taskId,
     type: "TASK_APPROVED",
     actor: options.actor ?? "OPERATOR",
-    message: `${AGENT_META[task.agent as AgentCode].nameKo} 승인 및 실행 지시: ${taskTitleKo(task.title)}${unpaidOverride ? " (결제 전, 운영자 판단으로 진행)" : ""}.${options.note ? ` ${options.note}` : ""}`,
+    message: `${task.agent === "PICKLE" ? "실행 승인" : `${AGENT_META[task.agent as AgentCode].nameKo} 승인 및 실행 지시`}: ${taskTitleKo(task.title)}${unpaidOverride ? " (결제 전, 운영자 판단으로 진행)" : ""}.${options.note ? ` ${options.note}` : ""}`,
   });
   await syncRequestStatus(task.requestId);
-  return { ok: true, message: "승인했습니다. 프롬프트를 복사해 에이전트에 전달하세요." };
+  return { ok: true, message: task.agent === "PICKLE" ? "승인했습니다. 아래 실행 안내대로 진행하고 결과를 기록하세요." : "승인했습니다. 프롬프트를 복사해 에이전트에 전달하세요." };
 }
 
 /** Marks a non-sensitive ticket as handed to its agent. */
@@ -113,6 +114,37 @@ export async function retryTask(taskId: string): Promise<OpResult> {
   return { ok: true };
 }
 
+/**
+ * An agent stopped with a question. The operator answers it and the ticket goes
+ * back in the queue; the answer travels with the ticket so the next run sees it.
+ */
+export async function answerAndRequeue(taskId: string, answer: string): Promise<OpResult> {
+  const task = await loadTask(taskId);
+  if (!task) return fail("티켓을 찾을 수 없습니다");
+  if (task.status !== "NEEDS_INPUT") return fail("확인 필요 상태인 티켓만 답변할 수 있습니다");
+  const text = answer.trim();
+  if (text.length < 2) return fail("확인한 내용을 적어 주세요");
+  if (text.length > 1000) return fail("답변은 1000자 이내로 적어 주세요");
+
+  const params = parseJson<Record<string, unknown>>(task.params, {});
+  const earlier = Array.isArray(params.operatorAnswers) ? (params.operatorAnswers as unknown[]) : [];
+  const to: TaskStatus = task.requiresApproval ? "NEEDS_APPROVAL" : "QUEUED";
+  await db.agentTask.update({
+    where: { id: taskId },
+    data: {
+      status: to,
+      approvedAt: null,
+      dispatchedAt: null,
+      completedAt: null,
+      needsOperator: null,
+      params: JSON.stringify({ ...params, operatorAnswers: [...earlier, { question: task.needsOperator ?? task.resultSummary ?? "", answer: text }].slice(-5) }),
+    },
+  });
+  await logEvent({ requestId: task.requestId, taskId, type: "TASK_ANSWERED", actor: "OPERATOR", message: `확인 내용을 전달하고 다시 대기열로: ${taskTitleKo(task.title)}. ${text}` });
+  await syncRequestStatus(task.requestId);
+  return { ok: true, message: "답변을 전달했습니다." };
+}
+
 export async function cancelTask(taskId: string): Promise<OpResult> {
   const task = await loadTask(taskId);
   if (!task) return fail("티켓을 찾을 수 없습니다");
@@ -131,7 +163,7 @@ export async function cancelTask(taskId: string): Promise<OpResult> {
 }
 
 /**
- * Sets who Pickle should contact and how much it may spend. Editable only
+ * Sets who the desk operator should contact and how much it may spend. Editable only
  * before approval, because the approval covers exactly these details.
  */
 export async function setExecutionDetails(
@@ -140,7 +172,7 @@ export async function setExecutionDetails(
 ): Promise<OpResult> {
   const task = await loadTask(taskId);
   if (!task) return fail("티켓을 찾을 수 없습니다");
-  if (task.agent !== "PICKLE") return fail("실행 정보는 피클 티켓에만 있습니다");
+  if (task.agent !== "PICKLE") return fail("실행 정보는 운영자 실행 티켓에만 있습니다");
   if (task.status !== "NEEDS_APPROVAL") return fail("승인된 티켓의 실행 정보는 바꿀 수 없습니다. 다시 시도로 되돌린 뒤 수정하세요.");
   if (!Number.isInteger(details.spendLimitKrw) || details.spendLimitKrw < 0 || details.spendLimitKrw > 100_000_000) {
     return fail("지출 한도는 원 단위 정수여야 합니다");
@@ -204,6 +236,39 @@ export async function submitManualResult(taskId: string, raw: string, options: {
   const outcome = await ingestAgentResult(parsed.data, { actor: options.actor ?? "OPERATOR" });
   if (!outcome.ok) return fail(outcome.error);
   return { ok: true, message: "결과를 기록했습니다." };
+}
+
+/**
+ * The operator did the call or the booking themselves and reports how it went.
+ * `note` goes to the customer as written, so it is asked for in their language.
+ */
+export async function recordExecution(taskId: string, note: string, failed: boolean, contact = ""): Promise<OpResult> {
+  const task = await loadTask(taskId);
+  if (!task) return fail("티켓을 찾을 수 없습니다");
+  if (task.agent !== "PICKLE") return fail("운영자 실행 티켓이 아닙니다");
+  const summary = note.trim();
+  if (summary.length < 5) return fail("결과를 한 문장 이상 적어 주세요");
+  if (summary.length > 500) return fail("결과는 500자 이내로 적어 주세요");
+  const outcome = await ingestAgentResult(
+    {
+      taskId: task.id,
+      agent: "PICKLE",
+      status: failed ? "FAILED" : "DONE",
+      summary,
+      // Final QA reads this. Without it Duet treats a one-line result as unverified and holds every briefing.
+      result: {
+        doneBy: "operator",
+        outcome: failed ? "FAILED" : "CONFIRMED",
+        recordedAt: new Date().toISOString(),
+        confirmedWith: contact.trim().slice(0, 120) || null,
+        provenance: "Recorded first-hand by the human desk operator who made the call or the booking. The summary is their own account, not a relayed claim. Korean phone bookings often have no reference number.",
+      },
+      needsOperator: null,
+    },
+    { actor: "OPERATOR" },
+  );
+  if (!outcome.ok) return fail(outcome.error);
+  return { ok: true, message: failed ? "실패로 기록했습니다." : "결과를 기록했습니다." };
 }
 
 export async function setQuote(requestId: string, lineItems: QuoteLineItem[]): Promise<OpResult> {

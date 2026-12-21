@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { operatorGuide, type GuideTask } from "@/lib/operator-guide";
 import { join } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
@@ -218,5 +219,29 @@ describe("agent prompts", () => {
     const prompt = buildAgentPrompt({ request, task: pickle, siblings: tasks, trackingUrl: "https://example.com/r/x", now: NOW });
     expect(prompt).toContain("승인 전");
     expect(prompt).not.toContain(process.env.AGENT_WEBHOOK_SECRET ?? "local-dev-webhook-secret");
+  });
+});
+
+describe("operator guide", () => {
+  const base = { status: "PLANNED", paid: false, planSent: false, hasPlanDraft: false, briefingSent: false, unsentMessages: 0, autopilot: false, autoSend: true };
+  const task = (over: Partial<GuideTask>): GuideTask => ({ id: "t1", agent: "GROK", stage: 1, status: "QUEUED", requiresApproval: false, title: "x", ...over });
+
+  it("walks one request through the six steps", () => {
+    const research = [task({})];
+    expect(operatorGuide({ ...base, tasks: research })).toMatchObject({ step: 0, kind: "do" });
+    expect(operatorGuide({ ...base, autopilot: true, tasks: research })).toMatchObject({ step: 0, kind: "wait" });
+    const done = [task({ status: "DONE" }), task({ id: "t2", agent: "PICKLE", stage: 2, status: "NEEDS_APPROVAL", requiresApproval: true })];
+    expect(operatorGuide({ ...base, hasPlanDraft: true, tasks: done })).toMatchObject({ step: 1, kind: "do", anchor: "section-plan" });
+    expect(operatorGuide({ ...base, status: "QUOTED", planSent: true, tasks: done })).toMatchObject({ step: 2, kind: "wait" });
+    expect(operatorGuide({ ...base, status: "PAID", planSent: true, paid: true, tasks: done })).toMatchObject({ step: 3, kind: "do", anchor: "task-t2" });
+    const executed = [task({ status: "DONE" }), task({ id: "t2", agent: "PICKLE", stage: 2, status: "DONE" })];
+    expect(operatorGuide({ ...base, status: "REVIEW", planSent: true, paid: true, tasks: executed })).toMatchObject({ step: 4, kind: "do", anchor: "section-briefing" });
+    expect(operatorGuide({ ...base, status: "DELIVERED", planSent: true, paid: true, briefingSent: true, tasks: executed })).toMatchObject({ step: 5, kind: "done" });
+  });
+
+  it("puts an unsent customer message and a stuck ticket ahead of waiting", () => {
+    const done = [task({ status: "DONE" })];
+    expect(operatorGuide({ ...base, status: "QUOTED", planSent: true, unsentMessages: 2, tasks: done })).toMatchObject({ step: 2, kind: "do", anchor: "section-messages" });
+    expect(operatorGuide({ ...base, autopilot: true, tasks: [task({ status: "NEEDS_INPUT" })] })).toMatchObject({ step: 0, kind: "do", anchor: "task-t1" });
   });
 });

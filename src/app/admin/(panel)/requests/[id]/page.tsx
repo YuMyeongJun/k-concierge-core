@@ -7,7 +7,8 @@ import { FormCheck, FormNumber, FormText, FormTextArea } from "@/components/admi
 import { OpForm } from "@/components/admin/OpForm";
 import { PlanEditor } from "@/components/admin/PlanEditor";
 import { QuoteEditor } from "@/components/admin/QuoteEditor";
-import { Badge, Banner, Button, Card, CodeBlock, Collapsible, Divider, EmptyState, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Text, VStack } from "@/components/ui";
+import { Badge, Banner, Button, Card, CodeBlock, Collapsible, Divider, EmptyState, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Step, Stepper, Text, VStack } from "@/components/ui";
+import { GUIDE_STEPS, operatorGuide } from "@/lib/operator-guide";
 import { withSetup } from "@/lib/agent-kit";
 import { ACTOR_KO, PAYMENT_STATUS_KO, SOURCE_KO, STAGE_NAME_KO, taskTitleKo } from "@/lib/admin-ko";
 import { requireAdmin } from "@/lib/auth";
@@ -32,8 +33,8 @@ import {
   type RequestStatus,
   type TaskStatus,
 } from "@/lib/domain";
-import { assistantApproves, autopilotAutoSend, autopilotEnabled, pickleDispatchUrl, trackingUrl } from "@/lib/env";
-import { buildAgentPrompt } from "@/lib/orchestrator/prompts";
+import { assistantApproves, autopilotAutoSend, autopilotEnabled, trackingUrl } from "@/lib/env";
+import { buildAgentInput, buildAgentPrompt } from "@/lib/orchestrator/prompts";
 import { nextRequestStatuses } from "@/lib/orchestrator/state-machine";
 
 export default function RequestDetailPage(props: PageProps<"/admin/requests/[id]">) {
@@ -103,6 +104,17 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
   const stages = [...new Set(request.tasks.map((task) => task.stage))];
   const moves = nextRequestStatuses(status).filter((next) => next !== "PAID" && next !== "DELIVERED" && next !== "REVIEW");
   const closed = status === "CANCELLED" || status === "CLOSED";
+  const guide = operatorGuide({
+    status,
+    paid,
+    planSent: request.planSentAt != null,
+    hasPlanDraft: Boolean(request.planDraft?.trim()),
+    briefingSent: request.briefingStatus === "SENT",
+    unsentMessages: request.notifications.filter((notification) => notification.status === "MANUAL").length,
+    autopilot: autopilotEnabled(),
+    autoSend: autopilotAutoSend(),
+    tasks: request.tasks,
+  });
   const channelName = CONTACT_LABEL[request.contactChannel as ContactChannel] ?? request.contactChannel;
 
   return (
@@ -130,16 +142,37 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
         </HStack>
       </VStack>
 
+      <Card padding={4}>
+        <VStack gap={4}>
+          <Stepper activeStep={guide.step} label="요청 처리 단계">
+            {GUIDE_STEPS.map((label, index) => (
+              <Step key={label} step={index} label={label} />
+            ))}
+          </Stepper>
+          <HStack gap={3} vAlign="center" wrap="wrap">
+            <Badge variant={guide.kind === "do" ? "warning" : guide.kind === "wait" ? "info" : "success"} label={guide.kind === "do" ? "지금 할 일" : guide.kind === "wait" ? "기다리는 중" : "완료"} />
+            <VStack gap={0.5}>
+              <Text weight="semibold" size="lg">
+                {guide.title}
+              </Text>
+              <Text color="secondary">{guide.detail}</Text>
+            </VStack>
+            {guide.anchor && guide.action && <Button label={guide.action} href={`#${guide.anchor}`} variant="primary" className="ml-auto" />}
+          </HStack>
+        </VStack>
+      </Card>
+
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
         <VStack gap={6}>
           <VStack gap={4}>
+            <span id="section-tickets" className="scroll-mt-24" />
             <Heading level={2}>에이전트 티켓</Heading>
             {autopilotEnabled() ? (
               <Card variant="muted" padding={3}>
                 <HStack gap={3} vAlign="center" wrap="wrap">
                   <Badge variant="success" label="오토파일럿 켜짐" />
                   <Text type="supporting" color="secondary">
-                    듀엣, 그록, 뮤즈, 닷 티켓은 Claude API가 자동으로 실행합니다{autopilotAutoSend() ? ". 무료 플랜과 최종 브리핑도 자동 발송됩니다" : ". 고객 발송은 직접 확인 후 누릅니다"}. {assistantApproves() ? "결제된 일반 전화 예약은 AI 비서가 검토해 승인하고, 구매·긴급 전화·지출이 있는 작업과 애매한 건만 운영자에게 넘깁니다." : "피클의 전화와 예약만 승인이 필요합니다."}{pickleDispatchUrl() ? " 승인된 지시는 피클에 자동 전달됩니다." : ""}
+                    듀엣, 그록, 뮤즈, 닷 티켓은 Claude API가 자동으로 실행합니다{autopilotAutoSend() ? ". 무료 플랜과 최종 브리핑도 자동 발송됩니다" : ". 고객 발송은 직접 확인 후 누릅니다"}. {assistantApproves() ? "결제된 식당 예약 전화는 AI 비서가 검토해 승인하고 연결된 실행 도구로 보냅니다. 나머지는 운영자가 직접 합니다." : "전화와 예약은 운영자가 직접 실행합니다."}
                   </Text>
                   {!closed && <OpForm intent="autopilot" hidden={{ requestId: request.id }} label="지금 실행" size="sm" />}
                 </HStack>
@@ -166,6 +199,15 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                     const taskParams = parseJson<{ target?: { name?: string; phone?: string; url?: string }; spendLimitKrw?: number }>(task.params, {});
                     const open = taskStatus !== "DONE" && taskStatus !== "CANCELLED";
                     const awaiting = taskStatus === "NEEDS_APPROVAL";
+                    const byOperator = task.agent === "PICKLE";
+                    const exec = byOperator
+                      ? (buildAgentInput({ request, task, siblings: request.tasks, trackingUrl: tracking, now }).params as {
+                          target?: { name?: string | null; phone?: string | null; url?: string | null };
+                          callScriptKo?: string;
+                          fallbackOptions?: string[];
+                          spendLimitKrw?: number;
+                        })
+                      : null;
                     return (
                       <Card key={task.id} padding={4}>
                         <VStack gap={3}>
@@ -191,7 +233,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                             <Card variant="muted" padding={3}>
                               <OpForm intent="execDetails" hidden={{ taskId: task.id }} label="실행 정보 저장">
                                 <Text type="supporting" color="secondary">
-                                  피클이 연락할 곳과 쓸 수 있는 금액을 정합니다. 비워 두면 그록의 1순위 후보가 대상이 됩니다. 승인은 여기 적힌 내용에만 적용됩니다.
+                                  연락할 곳과 쓸 수 있는 금액을 정합니다. 비워 두면 리서치의 1순위 후보가 대상이 됩니다. 승인은 여기 적힌 내용에만 적용됩니다.
                                 </Text>
                                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                   <FormText name="targetName" label="업체명" defaultValue={taskParams.target?.name ?? ""} maxLength={120} />
@@ -203,16 +245,67 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                             </Card>
                           )}
 
+                          {byOperator && open && exec && (
+                            <Card variant="muted" padding={3}>
+                              <VStack gap={2}>
+                                <Text weight="semibold">실행 안내</Text>
+                                <Text type="supporting" color="secondary">
+                                  {awaiting ? "승인하면 이 작업을 직접 진행합니다. 전화는 아래 스크립트를 그대로 읽으면 됩니다." : "아래 내용대로 직접 전화하거나 예약한 뒤 결과를 기록하세요."}
+                                </Text>
+                                <MetadataList>
+                                  <MetadataListItem label="대상">{exec.target?.name ?? "리서치 결과에서 직접 고르세요"}</MetadataListItem>
+                                  <MetadataListItem label="전화">{exec.target?.phone ? <Link href={`tel:${exec.target.phone}`}>{exec.target.phone}</Link> : "확인 필요"}</MetadataListItem>
+                                  {exec.target?.url && (
+                                    <MetadataListItem label="웹사이트">
+                                      <Link href={exec.target.url} target="_blank" rel="noreferrer">
+                                        {exec.target.url}
+                                      </Link>
+                                    </MetadataListItem>
+                                  )}
+                                  <MetadataListItem label="지출 한도">{exec.spendLimitKrw ? `${exec.spendLimitKrw.toLocaleString("ko-KR")}원` : "없음 (결제·예약금 불가)"}</MetadataListItem>
+                                  {(exec.fallbackOptions?.length ?? 0) > 0 && <MetadataListItem label="안 될 때 대안">{exec.fallbackOptions!.join(" / ")}</MetadataListItem>}
+                                </MetadataList>
+                                {exec.callScriptKo && (
+                                  <>
+                                    <Text>{exec.callScriptKo}</Text>
+                                    <HStack gap={2}>
+                                      <CopyButton text={exec.callScriptKo} label="통화 스크립트 복사" />
+                                    </HStack>
+                                  </>
+                                )}
+                              </VStack>
+                            </Card>
+                          )}
+                          {byOperator && open && !awaiting && (
+                            <OpForm intent="execResult" hidden={{ taskId: task.id }} label="결과 기록" variant="primary">
+                              <FormTextArea
+                                name="note"
+                                label="결과 (고객 안내문에 그대로 들어갑니다. 고객의 언어로 적으세요)"
+                                isLabelHidden={false}
+                                rows={3}
+                                placeholder="Table for 4 booked at Mingles, Fri 19:00, private room. Deposit not required."
+                              />
+                              <FormText name="contact" label="통화한 직원 이름이나 예약번호 (있으면)" maxLength={120} />
+                              <FormCheck name="failed" label="진행하지 못했습니다 (실패로 기록)" />
+                            </OpForm>
+                          )}
+
+                          {taskStatus === "NEEDS_INPUT" && !byOperator && (
+                            <OpForm intent="answer" hidden={{ taskId: task.id }} label={autopilotEnabled() ? "답변하고 다시 실행" : "답변 저장하고 대기열로"} variant="primary">
+                              <FormTextArea name="answer" label="확인한 내용 (에이전트에게 그대로 전달됩니다)" isLabelHidden={false} rows={2} placeholder="날짜는 12월 25일 금요일이 맞습니다. 고객 확인 완료." />
+                            </OpForm>
+                          )}
+
                           <HStack gap={2} wrap="wrap" vAlign="start">
-                            {open && <CopyButton text={prompt} label={`${agentName} 프롬프트 복사`} primary={!awaiting} />}
-                            {open && !awaiting && meta && <CopyButton text={withSetup(task.agent as AgentCode, prompt)} label="지침 포함 복사" />}
+                            {open && !byOperator && <CopyButton text={prompt} label={`${agentName} 프롬프트 복사`} primary={!awaiting} />}
+                            {open && !byOperator && !awaiting && meta && <CopyButton text={withSetup(task.agent as AgentCode, prompt)} label="지침 포함 복사" />}
                             {awaiting && !closed && (
                               <OpForm
                                 intent="approve"
                                 hidden={{ taskId: task.id }}
-                                label="승인 및 실행"
+                                label={byOperator ? "승인하고 실행 시작" : "승인 및 실행"}
                                 variant="primary"
-                                confirm={{ title: `${agentName}에게 실행을 맡길까요?`, description: "전화를 걸거나 예약을 하고, 설정한 한도까지 지출할 수 있습니다." }}
+                                confirm={byOperator ? { title: "이 작업을 실행할까요?", description: "고객을 대신해 전화하거나 예약합니다. 지출은 설정한 한도까지만 가능합니다." } : { title: `${agentName}에게 실행을 맡길까요?`, description: "전화를 걸거나 예약을 하고, 설정한 한도까지 지출할 수 있습니다." }}
                               >
                                 {unpaid && <FormCheck name="overrideUnpaid" label="고객이 아직 결제하지 않았습니다. 그래도 진행합니다." />}
                               </OpForm>
@@ -231,11 +324,11 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                           </HStack>
 
                           {open && (
-                            <Collapsible trigger={<Text weight="medium">프롬프트 미리보기</Text>} defaultIsOpen={false}>
+                            <Collapsible trigger={<Text weight="medium">{byOperator ? "작업 지시서 전문 (다른 사람이나 도구에 맡길 때)" : "프롬프트 미리보기"}</Text>} defaultIsOpen={false}>
                               <CodeBlock code={prompt} language="markdown" hasLanguageLabel={false} />
                             </Collapsible>
                           )}
-                          {open && !awaiting && (
+                          {open && !awaiting && !byOperator && (
                             <Collapsible trigger={<Text weight="medium">에이전트 답변 붙여넣기</Text>} defaultIsOpen={false}>
                               <OpForm intent="manualResult" hidden={{ taskId: task.id }} label="결과 기록">
                                 <FormTextArea name="reply" label={`${agentName}의 답변`} rows={6} placeholder='{"taskId":"…","agent":"…","status":"DONE","summary":"…","result":{}}' />
@@ -257,6 +350,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
 
           <VStack gap={3}>
             <HStack gap={2} vAlign="center" wrap="wrap">
+              <span id="section-plan" className="scroll-mt-24" />
               <Heading level={2}>무료 플랜</Heading>
               <Badge variant={request.planSentAt ? "success" : "warning"} label={request.planSentAt ? `발송 ${kst(request.planSentAt)}` : "미발송"} />
             </HStack>
@@ -275,6 +369,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
           </VStack>
 
           <VStack gap={3}>
+            <span id="section-briefing" className="scroll-mt-24" />
             <Heading level={2}>최종 브리핑</Heading>
             {request.briefingStatus === "SENT" ? (
               <Card padding={4}>
@@ -302,6 +397,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
           </VStack>
 
           <VStack gap={3}>
+            <span id="section-messages" className="scroll-mt-24" />
             <Heading level={2}>고객에게 보내는 메시지</Heading>
             {request.notifications.length === 0 ? (
               <Card>

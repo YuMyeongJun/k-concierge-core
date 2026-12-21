@@ -87,7 +87,7 @@ export async function ingestAgentResult(
     return { ok: false, httpStatus: 409, error: "Task was updated by someone else; retry with its current state" };
   }
 
-  const agentName = AGENT_META[input.agent as AgentCode].name;
+  const agentName = AGENT_META[input.agent as AgentCode].nameKo;
   await logEvent({
     requestId: request.id,
     taskId: task.id,

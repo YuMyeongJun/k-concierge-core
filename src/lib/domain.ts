@@ -11,7 +11,8 @@ export const AGENT_META: Record<
   { name: string; nameKo: string; platform: string; role: string; roleKo: string; dir: string }
 > = {
   DUET: { name: "Duet", nameKo: "듀엣", platform: "Claude", role: "PM & Billing", roleKo: "기획·견적·검수", dir: "01-duet" },
-  PICKLE: { name: "Pickle", nameKo: "피클", platform: "Pickle", role: "Local Execution", roleKo: "전화·웹 실행", dir: "02-pickle" },
+  // The execution step is done by a person at the desk. The code stays PICKLE so stored tickets and webhooks keep working.
+  PICKLE: { name: "Desk operator", nameKo: "운영자 실행", platform: "Operator", role: "Local Execution", roleKo: "전화·예약 직접 처리", dir: "02-pickle" },
   MUSE: { name: "Muse", nameKo: "뮤즈", platform: "Meta", role: "Social & Sourcing", roleKo: "DM·제휴 소싱", dir: "03-muse" },
   DOTS: { name: "Dots", nameKo: "닷", platform: "ChatGPT", role: "Long-term Monitor", roleKo: "체류 모니터링", dir: "04-dots" },
   GROK: { name: "Grok", nameKo: "그록", platform: "Grok", role: "Parallel Research", roleKo: "병렬 리서치", dir: "05-grok" },

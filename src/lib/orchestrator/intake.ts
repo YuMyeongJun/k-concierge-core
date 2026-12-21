@@ -78,7 +78,7 @@ export async function createRequest(
     urgency: classification.urgency,
   });
 
-  const routedTo = [...new Set(specs.map((spec) => AGENT_META[spec.agent].name))].join(", ");
+  const routedTo = [...new Set(specs.map((spec) => AGENT_META[spec.agent].nameKo))].join(", ");
   const categoryNames = classification.categories.map((category) => CATEGORY_LABEL[category].en).join(" + ");
 
   const data = {

@@ -196,6 +196,10 @@ type PickleResult = {
   } | null;
 };
 
+function endOfDay(date: Date | null): Date | null {
+  return date ? new Date(date.getTime() + 86_340_000) : null;
+}
+
 function watchItems(ctx: PromptContext) {
   const categories = parseJson<Category[]>(ctx.request.categories, ["GENERAL"]);
   const executed = ctx.siblings.filter((sibling) => sibling.agent === "PICKLE");
@@ -221,10 +225,13 @@ function watchItems(ctx: PromptContext) {
           reservation?.nameOnBooking ? `Booked under ${reservation.nameOnBooking}.` : "",
           reservation?.depositKrw ? `Deposit KRW ${reservation.depositKrw}, due ${reservation.depositDueAt ?? "unknown"}.` : "",
           reservation?.cancellationPolicy ? `Cancellation: ${reservation.cancellationPolicy}` : "",
+          // The desk operator reports in one sentence, not in fields; that sentence carries the venue and the time.
+          sibling.resultSummary ? `Reported by the desk: ${sibling.resultSummary}` : "",
+          !reservation?.dateTime ? "The time of day is in the report above; the date field below carries the date only." : "",
         ]
           .filter(Boolean)
           .join(" ")
-      : "Not yet confirmed. Pickle has not reported a result.";
+      : "Not yet confirmed. The desk has not reported a result.";
     return {
       id: `${category.toLowerCase()}-${index + 1}`,
       label: CATEGORY_LABEL[category].en,
@@ -277,7 +284,8 @@ function agentParams(ctx: PromptContext): Record<string, unknown> {
         now,
         stayWindow: {
           start: toKstIso(request.serviceDate),
-          end: toKstIso(request.serviceDateEnd ?? request.serviceDate),
+          // Dates are stored at midnight; the window runs to the end of the last day.
+          end: toKstIso(endOfDay(request.serviceDateEnd ?? request.serviceDate)),
         },
         watchItems: watchItems(ctx),
         changeEvent: null,
@@ -378,7 +386,7 @@ export function buildAgentPrompt(ctx: PromptContext): string {
 
   if (agent === "PICKLE") {
     return [
-      `[K-CONCIERGE 작업 지시] ${ctx.request.code} · 피클 · ${ctx.task.type}${ctx.task.priority === "URGENT" ? " · 긴급" : ""}`,
+      `[K-CONCIERGE 작업 지시] ${ctx.request.code} · 실행 · ${ctx.task.type}${ctx.task.priority === "URGENT" ? " · 긴급" : ""}`,
       "",
       "시스템 프롬프트(agents/02-pickle/system-prompt.md)의 규칙에 따라 아래 작업을 수행하고, JSON 객체 하나로만 답하세요.",
       ctx.task.approvedAt

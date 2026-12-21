@@ -24,7 +24,7 @@ flowchart TD
       M[Meta Muse<br/>DM 응대·제휴 소싱]
     end
     subgraph S2[2단계: 실행]
-      P[Pickle<br/>한국어 전화·국내 사이트 예약]
+      P[운영자 실행<br/>한국어 전화·예약을 사람이 직접]
     end
     subgraph S3[3단계: 검수·브리핑]
       D2[Claude Duet<br/>최종 QA·고객 브리핑]
@@ -49,7 +49,7 @@ flowchart TD
 | 에이전트 | 역할 | 티켓 종류 |
 | --- | --- | --- |
 | Claude Duet | PM & Billing: 요청 분석, 견적·일정표, 최종 검수, 고객 브리핑 | `intake_quote`, `final_qa_briefing` |
-| Pickle | Local Execution: 한국어 전화 예약, 국내 사이트 직접 조작 | `phone_reservation`, `web_booking`, `purchase_proxy`, `urgent_call` |
+| 운영자 실행 (티켓 코드 `PICKLE`) | Local Execution: 운영자가 직접 하는 한국어 전화 예약·예매·구매 | `phone_reservation`, `web_booking`, `purchase_proxy`, `urgent_call` |
 | Meta Muse | Social & Sourcing: Instagram/Threads DM, 제휴 숙소·쇼핑·통역 소싱 | `dm_intake`, `dm_followup`, `partner_sourcing` |
 | ChatGPT Dots | Long-term Monitor: 체류 기간 리마인드, 예약 변경·취소 추적 | `stay_monitor`, `check_in`, `change_event` |
 | Grok Bot | Parallel Research: 맛집·통역·교통·가격 비교 병렬 리서치 | `parallel_research` |
@@ -59,7 +59,7 @@ flowchart TD
 - 요청: `PLANNED → QUOTED → PAID → IN_PROGRESS → REVIEW → DELIVERED → CLOSED` (어느 단계에서든 `CANCELLED`)
 - 티켓: `QUEUED / NEEDS_APPROVAL → DISPATCHED → IN_PROGRESS → DONE` (`NEEDS_INPUT`, `FAILED`, `CANCELLED`)
 
-Pickle의 모든 티켓은 `NEEDS_APPROVAL`로 시작합니다. 운영자가 승인하기 전에 도착한 결과는
+실행 티켓은 운영자가 직접 처리합니다. 요청 상세에 대상, 전화번호, 한국어 통화 스크립트가 표시되고, 끝나면 결과를 한두 문장으로 기록합니다. 모든 실행 티켓은 `NEEDS_APPROVAL`로 시작합니다. 운영자가 승인하기 전에 도착한 결과는
 웹훅이 409로 거절합니다. 긴급 요청을 제외하면 결제 전 승인은 별도 확인을 거쳐야 합니다.
 
 ### 에이전트는 어떻게 실행되나
@@ -168,26 +168,30 @@ Prisma 7 + libSQL(SQLite / Turso) · zod · Stripe · Vitest
 
 ## 무료 우선 흐름
 
-고객은 결제 없이 시작합니다. 1단계(기획·리서치) 티켓은 무료로 진행되고, 운영자가 `/admin` 에서 **무료 플랜**을 다듬어 견적과 함께 보냅니다. 고객은 자기 페이지에서 플랜을 본 뒤, 전화·예약 실행을 맡기고 싶을 때만 데스크 수수료를 결제합니다. 2단계(피클 실행) 티켓은 결제와 운영자 승인이 모두 있어야 나갑니다.
+고객은 결제 없이 시작합니다. 1단계(기획·리서치) 티켓은 무료로 진행되고, 운영자가 `/admin` 에서 **무료 플랜**을 다듬어 견적과 함께 보냅니다. 고객은 자기 페이지에서 플랜을 본 뒤, 전화·예약 실행을 맡기고 싶을 때만 데스크 수수료를 결제합니다. 2단계(운영자 실행) 티켓은 결제와 운영자 승인이 모두 있어야 나갑니다.
 
 관리자 화면은 한국어이고, 고객에게 나가는 플랜·브리핑·알림 문구는 영어입니다.
 
 ## 오토파일럿
 
-`ANTHROPIC_API_KEY` 를 설정하면 서버가 Claude API로 듀엣·그록(웹 검색)·뮤즈·닷 티켓을 직접 실행합니다. 요청이 들어오면 리서치 → 무료 플랜 작성 → 고객 발송까지 사람 없이 진행되고, 결제와 피클 작업이 끝나면 최종 검수와 브리핑 발송도 자동입니다.
+`ANTHROPIC_API_KEY` 를 설정하면 서버가 Claude API로 듀엣·그록(웹 검색)·뮤즈·닷 티켓을 직접 실행합니다. 요청이 들어오면 리서치 → 무료 플랜 작성 → 고객 발송까지 사람 없이 진행되고, 결제와 운영자의 전화·예약이 끝나면 최종 검수와 브리핑 발송도 자동입니다.
 
-- 자동화하지 않는 것: 피클의 전화·예약·구매. 운영자의 **승인 및 실행** 이 있어야 나갑니다.
+- 자동화하지 않는 것: 전화·예약·구매. 운영자가 **승인하고 실행 시작** 을 누른 뒤 직접 합니다.
 - 실패하면 해당 티켓이 `확인 필요` 로 돌아오고, 수동(복사·붙여넣기) 흐름은 그대로 쓸 수 있습니다. 키가 없으면 전부 수동입니다.
 - 설정: `AUTOPILOT`(on/off), `AUTOPILOT_AUTO_SEND`(off 면 발송은 운영자가 누름), `AUTOPILOT_MODEL`(기본 `claude-opus-5-5`), `CRON_SECRET`. `.env.example` 참고.
 - 서버리스에서는 응답 후 작업이 시간 제한에 잘릴 수 있으니 `GET /api/cron/autopilot` 을 몇 분마다 호출하도록 스케줄러를 걸어 두세요.
 - 코드: `src/lib/orchestrator/autopilot.ts`, `kick.ts`.
 
+- 에이전트가 질문을 남기고 멈추면(`확인 필요`) 티켓의 **답변하고 다시 실행** 에 확인한 내용을 적습니다. 답은 다음 실행에 그대로 전달됩니다.
+- 요청 상세 맨 위의 단계 안내가 지금 할 일 한 가지를 알려 줍니다 (`src/lib/operator-guide.ts`).
+- 호출마다 `[autopilot] 모델 in= cached= out= searches=` 한 줄이 서버 로그에 남아 비용을 계산할 수 있습니다.
+
 ### AI 비서 (운영자 대행)
 
-오토파일럿을 켜도 남는 두 가지 일(피클 승인, 피클에 지시 전달)을 줄입니다. 코드: `src/lib/orchestrator/assistant.ts`.
+전화와 예약을 운영자 대신 실행 도구(음성 AI 등)에 맡길 때만 쓰는 선택 기능입니다. `EXECUTOR_DISPATCH_URL` 이 없으면 아무 일도 하지 않습니다. 코드: `src/lib/orchestrator/assistant.ts`.
 
 - `ASSISTANT_APPROVE=reservations`: 결제가 끝났고, 식당 전화 예약이고, 날짜와 인원이 입력됐고, 지출 한도가 0이고, 식당 리서치에서 업체 대표번호(휴대폰 제외)를 확인했고, 고객이 요청문에 전화번호를 적지 않았고, 재시도 건이 아니고, 같은 고객의 자동 승인이 하루 2건 미만인 티켓만 대상으로 Claude가 한 번 더 검토해 승인합니다. 이 조건은 코드에 고정되어 있어 모델은 승인을 막을 수만 있고 넓힐 수는 없습니다. 병원·통역 전화, 구매 대행, 교통편 예매, 긴급 전화, 애매한 건은 사유와 함께 운영자에게 넘어옵니다. 기본값은 꺼짐입니다.
-- `PICKLE_DISPATCH_URL`: 승인된 피클 지시를 이 주소로 POST 합니다(운영자가 승인한 건 포함). https 주소와 `PICKLE_DISPATCH_SECRET`(Bearer 토큰)이 있어야 보냅니다. 고객 이름이 포함되므로 개인정보 처리 위탁 대상입니다. 결과는 `POST /api/webhooks/agents` 로 받습니다. Pickle 쪽에 이런 수신 주소가 있는지는 확인이 필요합니다.
+- `EXECUTOR_DISPATCH_URL`: 승인된 실행 지시를 이 주소로 POST 합니다(운영자가 승인한 건 포함). https 주소와 `EXECUTOR_DISPATCH_SECRET`(Bearer 토큰)이 있어야 보냅니다. 고객 이름이 포함되므로 개인정보 처리 위탁 대상입니다. 결과는 `POST /api/webhooks/agents` 로 받습니다.
 - 타임라인에는 `AI 비서` 로 기록되고, 넘긴 건은 `OPERATOR_WEBHOOK_URL`(Slack 등)로 알림이 갑니다.
 - 켜면 홈페이지의 "전화·예약은 사람이 모두 승인" 문구를 사실에 맞게 고쳐야 합니다 (`src/lib/site-copy.ts`).
 

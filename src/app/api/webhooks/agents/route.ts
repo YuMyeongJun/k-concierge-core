@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   try {
     const outcome = await ingestAgentResult(input);
     if (!outcome.ok) return errorJson(outcome.httpStatus, outcome.error);
-    // Pickle finishing its call is what lets the final QA ticket start.
+    // The execution step finishing is what lets the final QA ticket start.
     if (!outcome.duplicate) await kickAutopilotForTask(input.taskId);
     return json({
       ok: true,

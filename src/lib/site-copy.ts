@@ -73,18 +73,18 @@ const en: SiteCopy = {
     ],
   },
   agents: {
-    title: "Five AI agents. One human approval.",
-    lead: "Each agent does one job well. A person signs off before any call, booking or payment goes out.",
+    title: "Four AI agents. One person who makes the call.",
+    lead: "The agents research, plan and keep watch. A person at our desk makes every call, booking and payment.",
     items: [
       { name: "Duet", role: "Plan and quote", body: "Reads your request, prepares the itinerary and the quote, and checks the result at the end." },
       { name: "Grok", role: "Research", body: "Compares venues, prices and transport options in parallel." },
       { name: "Muse", role: "Social and sourcing", body: "Answers Instagram and Threads messages and finds partner options." },
-      { name: "Pickle", role: "Local execution", body: "Makes the Korean phone call or the booking on a Korean site." },
+      { name: "Desk operator", role: "Local execution", body: "A person who phones the venue in Korean and makes the booking for you." },
       { name: "Dots", role: "Stay monitor", body: "Sends reminders and watches for changes until you leave." },
     ],
     approval: "Operator approval",
     safety: [
-      { title: "Nothing goes out unapproved", body: "Calls, bookings and purchases wait for the operator's sign-off." },
+      { title: "A person makes the call", body: "Calls, bookings and purchases are done by our operator, never by a bot." },
       { title: "A quote before you pay", body: "You see the desk fee first. Work starts after payment." },
       { title: "Every step on one page", body: "Your private link shows the status, the fee and the final briefing." },
     ],
@@ -104,7 +104,7 @@ const en: SiteCopy = {
     items: [
       { q: "Which languages can I write in?", a: "English, Japanese, Chinese or Korean. The desk works with venues in Korean." },
       { q: "When do I pay?", a: "Only if you want us to act. The research and the plan are free. You pay the desk fee when you ask us to make the call or the booking." },
-      { q: "Do the AI agents act on their own?", a: "No. Research and planning run automatically, but a human operator approves every call, booking and purchase." },
+      { q: "Do the AI agents act on their own?", a: "No. Research and planning run automatically, but a person at our desk makes every call, booking and purchase." },
       { q: "How do I hear back?", a: "By WhatsApp, Instagram DM or email, whichever you choose. You also get a private link that shows the status." },
       { q: "Do I need to install an app?", a: "No. It works in your browser, and you can add it to your home screen if you like." },
     ],
@@ -173,18 +173,18 @@ const ko: SiteCopy = {
     ],
   },
   agents: {
-    title: "AI 비서 다섯, 사람의 승인 하나.",
-    lead: "각 비서가 한 가지 일을 맡습니다. 전화, 예약, 결제는 사람이 승인한 뒤에만 나갑니다.",
+    title: "AI 비서 넷, 직접 전화하는 사람 하나.",
+    lead: "AI 비서가 조사하고 기획하고 지켜봅니다. 전화, 예약, 결제는 데스크의 사람이 직접 합니다.",
     items: [
       { name: "듀엣", role: "기획과 견적", body: "요청을 분석해 일정표와 견적을 만들고 마지막에 결과를 검수합니다." },
       { name: "그록", role: "리서치", body: "장소, 가격, 교통편을 병렬로 비교합니다." },
       { name: "뮤즈", role: "소셜과 소싱", body: "Instagram, Threads 메시지에 답하고 제휴 옵션을 찾습니다." },
-      { name: "피클", role: "현지 실행", body: "한국어로 전화하거나 국내 사이트에서 예약합니다." },
+      { name: "데스크 운영자", role: "현지 실행", body: "사람이 한국어로 직접 전화하고 예약합니다." },
       { name: "닷", role: "체류 모니터", body: "출국까지 리마인드를 보내고 변경을 추적합니다." },
     ],
     approval: "운영자 승인",
     safety: [
-      { title: "승인 없이는 나가지 않습니다", body: "전화, 예약, 구매는 운영자 승인을 기다립니다." },
+      { title: "전화는 사람이 합니다", body: "전화, 예약, 구매는 봇이 아니라 운영자가 직접 처리합니다." },
       { title: "결제 전에 견적부터", body: "수수료를 먼저 확인합니다. 작업은 결제 후 시작됩니다." },
       { title: "모든 단계를 한 페이지에서", body: "전용 링크에서 상태, 수수료, 최종 브리핑을 봅니다." },
     ],
@@ -204,7 +204,7 @@ const ko: SiteCopy = {
     items: [
       { q: "어떤 언어로 요청할 수 있나요?", a: "영어, 일본어, 중국어, 한국어입니다. 업체와는 데스크가 한국어로 소통합니다." },
       { q: "결제는 언제 하나요?", a: "실행을 맡길 때만 결제합니다. 리서치와 플랜은 무료이고, 전화나 예약을 맡기실 때 데스크 수수료를 냅니다." },
-      { q: "AI 비서가 알아서 실행하나요?", a: "아닙니다. 리서치와 기획은 자동이지만 전화, 예약, 구매는 사람 운영자가 모두 승인합니다." },
+      { q: "AI 비서가 알아서 실행하나요?", a: "아닙니다. 리서치와 기획은 자동이지만 전화, 예약, 구매는 데스크의 사람이 직접 합니다." },
       { q: "결과는 어떻게 받나요?", a: "WhatsApp, Instagram DM, 이메일 중 선택한 채널로 받습니다. 진행 상황을 보는 전용 링크도 드립니다." },
       { q: "앱을 설치해야 하나요?", a: "아닙니다. 브라우저에서 바로 쓰고, 원하면 홈 화면에 추가할 수 있습니다." },
     ],

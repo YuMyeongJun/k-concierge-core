@@ -52,13 +52,13 @@ const en: Dictionary = {
     ],
   },
   route: {
-    title: "One request, five agents",
+    title: "One request, four agents and a person",
     lead: "A person approves every call and every payment before it happens.",
     agents: [
       { code: "DUET", name: "Claude Duet", does: "Plans and prices", line: "Writes the quote and checks the result." },
       { code: "GROK", name: "Grok Bot", does: "Researches", line: "Compares venues, routes and prices in parallel." },
       { code: "MUSE", name: "Meta Muse", does: "Sources and replies", line: "Finds partners and answers your DM." },
-      { code: "PICKLE", name: "Pickle", does: "Makes the call", line: "Phones and books in Korean." },
+      { code: "PICKLE", name: "Desk operator", does: "Makes the call", line: "A person phones and books in Korean." },
       { code: "DOTS", name: "ChatGPT Dots", does: "Keeps watch", line: "Reminds you through your whole stay." },
     ],
   },
@@ -116,13 +116,13 @@ const ko: Dictionary = {
     ],
   },
   route: {
-    title: "요청 하나, 에이전트 다섯",
+    title: "요청 하나, 에이전트 넷과 사람 하나",
     lead: "모든 전화와 결제는 실행 전에 사람이 승인합니다.",
     agents: [
       { code: "DUET", name: "클로드 듀엣", does: "기획과 견적", line: "견적을 쓰고 결과를 검수합니다." },
       { code: "GROK", name: "그록봇", does: "리서치", line: "장소, 교통편, 가격을 동시에 비교합니다." },
       { code: "MUSE", name: "메타 뮤즈", does: "소싱과 답장", line: "제휴처를 찾고 DM에 답합니다." },
-      { code: "PICKLE", name: "피클", does: "전화 실행", line: "한국어로 전화하고 예약합니다." },
+      { code: "PICKLE", name: "데스크 운영자", does: "전화 실행", line: "사람이 한국어로 전화하고 예약합니다." },
       { code: "DOTS", name: "챗GPT 닷", does: "일정 관리", line: "체류 기간 내내 일정을 챙깁니다." },
     ],
   },
