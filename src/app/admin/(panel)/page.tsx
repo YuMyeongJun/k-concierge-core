@@ -5,6 +5,7 @@ import { Badge, Button, Card, ClickableCard, EmptyState, Grid, HStack, Heading, 
 import { taskTitleKo } from "@/lib/admin-ko";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { pilotMode } from "@/lib/env";
 import {
   AGENTS,
   AGENT_META,
@@ -37,15 +38,38 @@ export default function AdminHome(props: PageProps<"/admin">) {
 
 const OPEN_TASK: TaskStatus[] = ["QUEUED", "NEEDS_APPROVAL", "DISPATCHED", "IN_PROGRESS", "NEEDS_INPUT", "FAILED"];
 
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 86_400_000);
+}
+
 async function Board({ searchParams }: Pick<PageProps<"/admin">, "searchParams">) {
   await requireAdmin();
   const { view } = await searchParams;
   const asList = view === "list";
 
-  const [requests, manualMessages] = await Promise.all([
+  const since = daysAgo(30);
+  const [requests, manualMessages, referrals] = await Promise.all([
     db.request.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { tasks: true } }),
     db.notification.count({ where: { status: { in: ["MANUAL", "FAILED"] } } }),
+    db.requestEvent.findMany({ where: { type: "REFERRAL", createdAt: { gte: since } }, select: { message: true } }),
   ]);
+
+  // Pilot numbers: what the trial run is meant to answer.
+  const recent = requests.filter((request) => request.createdAt >= since && request.status !== "CANCELLED");
+  const wentAhead = recent.filter((request) => request.paymentStatus === "PAID").length;
+  const answered = recent.filter((request) => request.wouldPay != null);
+  const byChannel = new Map<string, number>();
+  for (const event of referrals) {
+    const channel = event.message.replace(/^유입 경로: /, "");
+    byChannel.set(channel, (byChannel.get(channel) ?? 0) + 1);
+  }
+  const pilotRows: [string, string][] = [
+    ["접수된 요청", `${recent.length}건`],
+    ["진행을 요청한 고객", `${wentAhead}건`],
+    ["완료", `${recent.filter((request) => request.status === "DELIVERED" || request.status === "CLOSED").length}건`],
+    ["유료였어도 이용 (응답 중)", `${answered.filter((request) => request.wouldPay === "YES").length} / ${answered.length}명`],
+    ["유입 경로", [...byChannel.entries()].sort((left, right) => right[1] - left[1]).map(([channel, count]) => `${channel} ${count}`).join(", ") || "기록 없음"],
+  ];
 
   const active = requests.filter((request) => !["CLOSED", "CANCELLED"].includes(request.status));
   const tasks = active.flatMap((request) => request.tasks.map((task) => ({ ...task, request })));
@@ -225,6 +249,22 @@ async function Board({ searchParams }: Pick<PageProps<"/admin">, "searchParams">
           </div>
         )}
       </VStack>
+
+      {pilotMode() && (
+        <VStack gap={3}>
+          <Heading level={2}>시범 운영 지표 (최근 30일)</Heading>
+          <Table>
+            <TableBody>
+              {pilotRows.map(([label, value]) => (
+                <TableRow key={label}>
+                  <TableCell>{label}</TableCell>
+                  <TableCell>{value}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </VStack>
+      )}
 
       <VStack gap={3}>
         <Heading level={2}>에이전트별 작업량</Heading>

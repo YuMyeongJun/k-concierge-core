@@ -5,6 +5,7 @@ import { errorJson, json, readJson } from "@/lib/http";
 import { pilotDailyLimit, pilotMode } from "@/lib/env";
 import { classifyRequest } from "@/lib/orchestrator/classifier";
 import { createRequest } from "@/lib/orchestrator/intake";
+import { logEvent } from "@/lib/orchestrator/lifecycle";
 import { kickAutopilot } from "@/lib/orchestrator/kick";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { fieldErrors, webRequestSchema } from "@/lib/validation";
@@ -71,6 +72,11 @@ export async function POST(request: Request) {
 
   try {
     const created = await createRequest(parsed.data, { source: "WEB" });
+    // Which channel the visitor came from (a `?ref=` tag on the link they followed), for the pilot's numbers.
+    const ref = (body as { ref?: unknown }).ref;
+    if (typeof ref === "string" && /^[a-z0-9-]{1,30}$/.test(ref)) {
+      await logEvent({ requestId: created.id, type: "REFERRAL", actor: "SYSTEM", message: `유입 경로: ${ref}` });
+    }
     kickAutopilot(created.id);
     return json(
       {

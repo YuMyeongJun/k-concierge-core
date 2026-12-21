@@ -105,6 +105,15 @@ const KO_FEE_LABEL: Record<string, string> = {
   "Same-day priority handling": "당일 우선 처리",
 };
 
+/** The channel tag a visitor arrived with (`?ref=reddit`), kept for this tab by the boot script. */
+function readRef(): string | undefined {
+  try {
+    return window.sessionStorage.getItem("kc-ref") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const PILOT_REQUIRED = {
   en: { serviceDate: "Choose the day.", serviceTime: "Choose the time.", partySize: "Tell us how many people." },
   ko: { serviceDate: "날짜를 골라 주세요.", serviceTime: "시간을 골라 주세요.", partySize: "인원을 알려 주세요." },
@@ -248,7 +257,7 @@ function RequestForm({ locale, t, initialPlan, pilot = false }: Props) {
     }
     setBanner(null);
     try {
-      const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      const response = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, ref: readRef() }) });
       const data = (await response.json().catch(() => null)) as { code?: string; trackingPath?: string; fieldErrors?: Record<string, string>; error?: string; pilot?: string } | null;
       if (response.status === 201 && data?.code && data.trackingPath) {
         setDone({ code: data.code, trackingPath: data.trackingPath });

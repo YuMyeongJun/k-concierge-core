@@ -26,9 +26,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 /**
  * Runs before first paint: applies a saved colour mode so the page never flashes
- * the wrong one, and marks the document as scripted so scroll reveals may start hidden.
+ * the wrong one, marks the document as scripted so scroll reveals may start hidden, and
+ * remembers a `?ref=` tag for this tab so a request can say which channel it came from.
  */
-const bootScript = `(function(){try{var d=document.documentElement;d.dataset.js="1";var m=localStorage.getItem("kc-mode");if(m==="light"||m==="dark"){d.dataset.theme=m}}catch(e){}})()`;
+const bootScript = `(function(){try{var d=document.documentElement;d.dataset.js="1";var m=localStorage.getItem("kc-mode");if(m==="light"||m==="dark"){d.dataset.theme=m}var r=new URLSearchParams(location.search).get("ref");if(r&&/^[a-z0-9-]{1,30}$/.test(r)){sessionStorage.setItem("kc-ref",r)}}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
