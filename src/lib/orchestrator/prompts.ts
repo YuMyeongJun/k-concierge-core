@@ -257,7 +257,7 @@ function agentParams(ctx: PromptContext): Record<string, unknown> {
           lineItems: parseJson<QuoteLineItem[]>(request.quoteLineItems, []),
           priceList: priceList(),
         },
-        briefingLanguage: "en",
+        briefingLanguage: request.language === "ko" ? "ko" : "en",
       };
     case "PICKLE": {
       const category = (params.category as Category | undefined) ?? "GENERAL";
@@ -303,7 +303,7 @@ const OBJECTIVES: Record<string, string> = {
   intake_quote:
     "Read the customer's request, list only the questions that block execution, draft the itinerary in KST, and confirm or correct the quote using the supplied price list.",
   final_qa_briefing:
-    "Check every agent result against what the customer asked for, list any issue for the operator, and write the English briefing message the customer will receive.",
+    "Check every agent result against what the customer asked for, list any issue for the operator, and write the briefing message the customer will receive, in the language given by briefingLanguage (en: English, ko: Korean).",
   phone_reservation:
     "Phone the target in Korean, secure the booking described in the request, confirm deposit and cancellation terms, and read the details back before hanging up.",
   web_booking:
