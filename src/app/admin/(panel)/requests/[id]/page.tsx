@@ -10,7 +10,7 @@ import { QuoteEditor } from "@/components/admin/QuoteEditor";
 import { Badge, Banner, Button, Card, CodeBlock, Collapsible, Divider, EmptyState, HStack, Heading, Link, MetadataList, MetadataListItem, Skeleton, Step, Stepper, Text, VStack } from "@/components/ui";
 import { GUIDE_STEPS, operatorGuide } from "@/lib/operator-guide";
 import { withSetup } from "@/lib/agent-kit";
-import { ACTOR_KO, PAYMENT_STATUS_KO, SOURCE_KO, STAGE_NAME_KO, taskTitleKo } from "@/lib/admin-ko";
+import { ACTOR_KO, FALLBACK_KO, PAYMENT_STATUS_KO, SOURCE_KO, STAGE_NAME_KO, taskTitleKo } from "@/lib/admin-ko";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
@@ -273,7 +273,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                                   )}
                                   {channel && <MetadataListItem label="예약 방법">{channel}</MetadataListItem>}
                                   <MetadataListItem label="지출 한도">{exec.spendLimitKrw ? `${exec.spendLimitKrw.toLocaleString("ko-KR")}원` : "없음 (결제·예약금 불가)"}</MetadataListItem>
-                                  {(exec.fallbackOptions?.length ?? 0) > 0 && <MetadataListItem label="안 될 때 대안">{exec.fallbackOptions!.join(" / ")}</MetadataListItem>}
+                                  {(exec.fallbackOptions?.length ?? 0) > 0 && <MetadataListItem label="안 될 때 대안">{exec.fallbackOptions!.map((option) => FALLBACK_KO[option] ?? option).join(" / ")}</MetadataListItem>}
                                 </MetadataList>
                                 {exec.callScriptKo && (
                                   <>
@@ -293,7 +293,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                                 label="결과 (고객 안내문에 그대로 들어갑니다. 고객의 언어로 적으세요)"
                                 isLabelHidden={false}
                                 rows={3}
-                                placeholder="Table for 4 booked at Mingles, Fri 19:00, private room. Deposit not required."
+                                placeholder="예: OO식당 12월 23일 19:00 2인 룸 예약 확정. 예약금 없음, 취소는 전날까지."
                               />
                               <FormText name="contact" label="통화한 직원 이름이나 예약번호 (있으면)" maxLength={120} />
                               <FormCheck name="failed" label="진행하지 못했습니다 (실패로 기록)" />
@@ -498,7 +498,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/requests/[id]">, "param
                   <Divider />
                   <MetadataList>
                     {request.payments.map((payment) => (
-                      <MetadataListItem key={payment.id} label={payment.provider === "MOCK" ? "모의 결제" : "Stripe"}>
+                      <MetadataListItem key={payment.id} label={payment.provider === "MOCK" ? "모의 결제" : payment.provider === "PILOT" ? "시범 운영 (무료)" : "Stripe"}>
                         {formatMoney(payment.amountCents, payment.currency)}, {PAYMENT_STATUS_KO[payment.status] ?? payment.status}
                         {payment.paidAt ? `, ${kst(payment.paidAt)}` : ""}
                       </MetadataListItem>
